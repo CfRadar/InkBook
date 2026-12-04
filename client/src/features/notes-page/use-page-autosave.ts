@@ -1,0 +1,120 @@
+import { useCallback, useEffect, useRef } from 'react';
+import { ApiError, apiFetch } from '../../lib/api';
+import type { PageResponse } from '../../types';
+import { usePageStore } from './page-store';
+
+export function usePageAutosave(topicId: string | undefined, isSharedRoute = false) {
+  const doc = usePageStore((s) => s.doc);
+  const version = usePageStore((s) => s.version);
+  const readOnly = usePageStore((s) => s.readOnly);
+  const saveStatus = usePageStore((s) => s.saveStatus);
+  const storeTopicId = usePageStore((s) => s.topicId);
+  const loadPage = usePageStore((s) => s.loadPage);
+  const setSaveStatus = usePageStore((s) => s.setSaveStatus);
+  const markSaved = usePageStore((s) => s.markSaved);
+
+  const timerRef = useRef<number | null>(null);
+  const savingRef = useRef(false);
+
+  const fetchAndLoad = useCallback(async () => {
+    if (!topicId) return;
+    const endpoint = isSharedRoute ? `/shared/topics/${topicId}/page` : `/topics/${topicId}/page`;
+    const res = await apiFetch<PageResponse>(endpoint);
+    loadPage(topicId, res.page.content, res.page.version, res.page.readOnly);
+  }, [topicId, isSharedRoute, loadPage]);
+
+  useEffect(() => {
+    void fetchAndLoad();
+  }, [fetchAndLoad]);
+
+  const flushSave = useCallback(
+    async (keepalive = false) => {
+      const state = usePageStore.getState();
+      if (
+        !state.topicId ||
+        !state.doc ||
+        state.readOnly ||
+        state.saveStatus !== 'dirty' ||
+        savingRef.current
+      ) {
+        return;
+      }
+
+      savingRef.current = true;
+      setSaveStatus('saving');
+
+      try {
+        const res = await apiFetch<PageResponse>(`/topics/${state.topicId}/page`, {
+          method: 'PUT',
+          keepalive,
+          body: JSON.stringify({
+            content: state.doc,
+            baseVersion: state.version,
+          }),
+        });
+        markSaved(res.page.version);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) {
+          setSaveStatus('conflict');
+        } else {
+          setSaveStatus('error');
+        }
+      } finally {
+        savingRef.current = false;
+      }
+    },
+    [markSaved, setSaveStatus],
+  );
+
+  // Debounced autosave (~800ms)
+  useEffect(() => {
+    if (!topicId || storeTopicId !== topicId || readOnly || saveStatus !== 'dirty') return;
+
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      void flushSave(false);
+    }, 800);
+
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, [topicId, storeTopicId, doc, version, readOnly, saveStatus, flushSave]);
+
+  // Flush on tab hide / unload
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushSave(true);
+      }
+    };
+    const onUnload = () => {
+      void flushSave(true);
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, [flushSave]);
+
+  const forceOverwrite = useCallback(async () => {
+    if (!topicId || !doc || readOnly) return;
+    const latest = await apiFetch<PageResponse>(`/topics/${topicId}/page`);
+    setSaveStatus('saving');
+    const res = await apiFetch<PageResponse>(`/topics/${topicId}/page`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        content: doc,
+        baseVersion: latest.page.version,
+      }),
+    });
+    markSaved(res.page.version);
+  }, [topicId, doc, readOnly, setSaveStatus, markSaved]);
+
+  return {
+    reloadFromServer: fetchAndLoad,
+    forceOverwrite,
+    flushSave,
+  };
+}
