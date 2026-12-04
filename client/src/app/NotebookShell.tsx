@@ -189,21 +189,23 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
   return (
     <div className="inkbook-app-shell h-screen flex flex-col bg-paper text-ink-black overflow-hidden">
       {/* Top Bar */}
-      <header className="h-12 shrink-0 border-b border-[var(--border-soft)] bg-[#f4ede0] px-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="h-12 shrink-0 border-b border-[var(--border-soft)] bg-[#f4ede0] px-2 sm:px-3 flex items-center justify-between gap-2 overflow-hidden">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 sm:shrink sm:min-w-0">
           <button
             type="button"
             onClick={() => setLeftOpen((v) => !v)}
             title="Toggle left sidebar (Ctrl+\)"
             aria-label="Toggle left sidebar"
-            className="rounded p-1.5 text-neutral-700 hover:bg-black/5"
+            className="rounded p-1.5 text-neutral-700 hover:bg-black/5 shrink-0"
           >
             <PanelLeft className="h-4 w-4" />
           </button>
 
-          <Link to="/" className="flex items-center gap-1.5 shrink-0">
+          <Link to="/" className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <BookOpen className="h-4 w-4 text-ink-blue" />
-            <span className="ink-text text-2xl font-bold text-ink-blue leading-none">InkBook</span>
+            <span className="ink-text text-xl sm:text-2xl font-bold text-ink-blue leading-none">
+              InkBook
+            </span>
           </Link>
 
           {/* Breadcrumb */}
@@ -247,13 +249,13 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
           </nav>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto no-scrollbar py-1">
           <button
             type="button"
             onClick={toggleStudyLock}
             title={studyLocked ? 'Unlock editing' : 'Lock notes for reading (prevent misclicks)'}
             aria-label={studyLocked ? 'Unlock notes' : 'Lock notes for reading'}
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-ui text-xs font-semibold transition-colors ${
+            className={`shrink-0 inline-flex items-center gap-1 rounded-md border px-2 py-1 font-ui text-xs font-semibold transition-colors ${
               studyLocked
                 ? 'border-amber-400 bg-amber-100 text-amber-900'
                 : 'border-[var(--border-soft)] bg-white/70 text-neutral-700 hover:bg-white'
@@ -267,7 +269,7 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
             type="button"
             onClick={() => setSearchOpen(true)}
             title="Search (Ctrl+K)"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-soft)] bg-white/70 px-2.5 py-1 font-ui text-xs text-neutral-600 hover:bg-white"
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-md border border-[var(--border-soft)] bg-white/70 px-2.5 py-1 font-ui text-xs text-neutral-600 hover:bg-white"
           >
             <Search className="h-3.5 w-3.5" />
             <span className="hidden md:inline">Search</span>
@@ -278,7 +280,7 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
             type="button"
             onClick={() => setCalendarOpen(true)}
             title="Study Calendar & Schedule"
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-white/70 px-2 py-1 font-ui text-xs font-medium text-neutral-700 hover:bg-white"
+            className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-white/70 px-2 py-1 font-ui text-xs font-medium text-neutral-700 hover:bg-white"
           >
             <Calendar className="h-3.5 w-3.5 text-ink-blue" />
             <span className="hidden md:inline">Calendar</span>
@@ -291,7 +293,7 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
               type="button"
               onClick={() => setShareOpen(true)}
               title="Share notes"
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-white/70 px-2.5 py-1 font-ui text-xs font-medium text-ink-blue hover:bg-white"
+              className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-white/70 px-2.5 py-1 font-ui text-xs font-medium text-ink-blue hover:bg-white"
             >
               <Share2 className="h-3.5 w-3.5" />
               <span className="hidden md:inline">Share</span>
@@ -318,7 +320,7 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
             onClick={() => setPrintOpen(true)}
             title="Export / Print PDF (Topic, Unit, or Book)"
             aria-label="Print or export PDF"
-            className="rounded p-1.5 text-neutral-700 hover:bg-black/5"
+            className="shrink-0 rounded p-1.5 text-neutral-700 hover:bg-black/5"
           >
             <Printer className="h-4 w-4" />
           </button>
@@ -328,7 +330,7 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
             onClick={() => setTrashOpen(true)}
             title="Trash"
             aria-label="Open trash"
-            className="rounded p-1.5 text-neutral-700 hover:bg-black/5"
+            className="shrink-0 rounded p-1.5 text-neutral-700 hover:bg-black/5"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -338,7 +340,7 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
             onClick={() => setShortcutsOpen(true)}
             title="Keyboard shortcuts (?)"
             aria-label="Keyboard shortcuts"
-            className="rounded p-1.5 text-neutral-700 hover:bg-black/5"
+            className="hidden sm:inline-flex rounded p-1.5 text-neutral-700 hover:bg-black/5 shrink-0"
           >
             <HelpCircle className="h-4 w-4" />
           </button>
@@ -348,12 +350,12 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
             onClick={() => setRightOpen((v) => !v)}
             title="Toggle Q&A panel (Ctrl+Shift+\)"
             aria-label="Toggle right Q&A panel"
-            className="rounded p-1.5 text-neutral-700 hover:bg-black/5"
+            className="shrink-0 rounded p-1.5 text-neutral-700 hover:bg-black/5"
           >
             <PanelRight className="h-4 w-4" />
           </button>
 
-          <span className="hidden xl:inline font-ui text-xs text-neutral-600 ml-1">
+          <span className="hidden xl:inline font-ui text-xs text-neutral-600 ml-1 shrink-0">
             {user?.username}
           </span>
 
@@ -361,7 +363,7 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
             type="button"
             onClick={handleLogout}
             disabled={logout.isPending}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-white/70 px-2 py-1 font-ui text-xs font-medium text-neutral-700 hover:bg-white transition-colors"
+            className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-white/70 px-2 py-1 font-ui text-xs font-medium text-neutral-700 hover:bg-white transition-colors"
           >
             <LogOut className="h-3.5 w-3.5" />
           </button>

@@ -56,6 +56,14 @@ a {
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, transform 150ms ease, opacity 150ms ease, box-shadow 150ms ease;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Paper styles */
 .paper-ruled {
   background-color: var(--paper-bg);
