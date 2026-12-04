@@ -29,6 +29,33 @@
   --block-grey: #e7e5e0;
 }
 
+@keyframes inkFadeIn {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes inkPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+button,
+a {
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, transform 150ms ease, opacity 150ms ease, box-shadow 150ms ease;
+}
+
 /* Paper styles */
 .paper-ruled {
   background-color: var(--paper-bg);

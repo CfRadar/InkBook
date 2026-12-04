@@ -160,6 +160,7 @@ export function HierarchySidebar({
           selectedId={subjectId}
           readOnly={isViewingShared}
           collapsed={activeLayer !== 'subjects'}
+          onExpand={() => setActiveLayer('subjects')}
           onToggleCollapse={() => {
             if (activeLayer !== 'subjects') setActiveLayer('subjects');
             else if (unitId) setActiveLayer('topics');
@@ -196,6 +197,7 @@ export function HierarchySidebar({
             selectedId={unitId}
             readOnly={isViewingShared}
             collapsed={activeLayer !== 'units'}
+            onExpand={() => setActiveLayer('units')}
             onToggleCollapse={() => {
               if (activeLayer !== 'units') setActiveLayer('units');
               else if (unitId) setActiveLayer('topics');
@@ -233,6 +235,7 @@ export function HierarchySidebar({
             selectedId={topicId}
             readOnly={isViewingShared}
             collapsed={activeLayer !== 'topics'}
+            onExpand={() => setActiveLayer('topics')}
             allowTopicType
             onToggleCollapse={() => {
               if (activeLayer !== 'topics') setActiveLayer('topics');

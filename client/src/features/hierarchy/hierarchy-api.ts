@@ -55,7 +55,39 @@ export function useCreateSubject() {
         method: 'POST',
         body: JSON.stringify(body),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: TREE_KEY }),
+    onMutate: async (body) => {
+      await qc.cancelQueries({ queryKey: TREE_KEY });
+      const prev = qc.getQueryData<TreeData>(TREE_KEY);
+      const tempId = `temp-subj-${Date.now()}`;
+      if (prev) {
+        const optimistic: SubjectItem = {
+          id: tempId,
+          name: body.name,
+          color: body.color ?? '#f3ecdf',
+          order: prev.subjects.length,
+        };
+        qc.setQueryData<TreeData>(TREE_KEY, {
+          ...prev,
+          subjects: [...prev.subjects, optimistic],
+        });
+      }
+      return { prev, tempId };
+    },
+    onSuccess: (data, _vars, ctx) => {
+      qc.setQueryData<TreeData>(TREE_KEY, (curr) => {
+        if (!curr) return curr;
+        const hasTemp = ctx?.tempId && curr.subjects.some((s) => s.id === ctx.tempId);
+        return {
+          ...curr,
+          subjects: hasTemp
+            ? curr.subjects.map((s) => (s.id === ctx.tempId ? data.subject : s))
+            : [...curr.subjects, data.subject],
+        };
+      });
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
+    },
   });
 }
 
@@ -78,10 +110,19 @@ export function useUpdateSubject() {
       }
       return { prev };
     },
+    onSuccess: (data) => {
+      qc.setQueryData<TreeData>(TREE_KEY, (curr) =>
+        curr
+          ? {
+              ...curr,
+              subjects: curr.subjects.map((s) => (s.id === data.subject.id ? data.subject : s)),
+            }
+          : curr,
+      );
+    },
     onError: (_e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: TREE_KEY }),
   });
 }
 
@@ -104,7 +145,6 @@ export function useDeleteSubject() {
     onError: (_e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: TREE_KEY }),
   });
 }
 
@@ -145,7 +185,40 @@ export function useCreateUnit() {
         method: 'POST',
         body: JSON.stringify({ name, color }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: TREE_KEY }),
+    onMutate: async ({ subjectId, name, color }) => {
+      await qc.cancelQueries({ queryKey: TREE_KEY });
+      const prev = qc.getQueryData<TreeData>(TREE_KEY);
+      const tempId = `temp-unit-${Date.now()}`;
+      if (prev) {
+        const optimistic: UnitItem = {
+          id: tempId,
+          subjectId,
+          name,
+          color: color ?? '#f3ecdf',
+          order: prev.units.filter((u) => u.subjectId === subjectId).length,
+        };
+        qc.setQueryData<TreeData>(TREE_KEY, {
+          ...prev,
+          units: [...prev.units, optimistic],
+        });
+      }
+      return { prev, tempId };
+    },
+    onSuccess: (data, _vars, ctx) => {
+      qc.setQueryData<TreeData>(TREE_KEY, (curr) => {
+        if (!curr) return curr;
+        const hasTemp = ctx?.tempId && curr.units.some((u) => u.id === ctx.tempId);
+        return {
+          ...curr,
+          units: hasTemp
+            ? curr.units.map((u) => (u.id === ctx.tempId ? data.unit : u))
+            : [...curr.units, data.unit],
+        };
+      });
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
+    },
   });
 }
 
@@ -168,10 +241,19 @@ export function useUpdateUnit() {
       }
       return { prev };
     },
+    onSuccess: (data) => {
+      qc.setQueryData<TreeData>(TREE_KEY, (curr) =>
+        curr
+          ? {
+              ...curr,
+              units: curr.units.map((u) => (u.id === data.unit.id ? data.unit : u)),
+            }
+          : curr,
+      );
+    },
     onError: (_e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: TREE_KEY }),
   });
 }
 
@@ -194,7 +276,6 @@ export function useDeleteUnit() {
     onError: (_e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: TREE_KEY }),
   });
 }
 
@@ -242,7 +323,44 @@ export function useCreateTopic() {
         method: 'POST',
         body: JSON.stringify({ name, type }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: TREE_KEY }),
+    onMutate: async ({ unitId, name, type }) => {
+      await qc.cancelQueries({ queryKey: TREE_KEY });
+      const prev = qc.getQueryData<TreeData>(TREE_KEY);
+      const tempId = `temp-topic-${Date.now()}`;
+      if (prev) {
+        const unit = prev.units.find((u) => u.id === unitId);
+        const optimistic: TopicItem = {
+          id: tempId,
+          unitId,
+          subjectId: unit?.subjectId ?? '',
+          name,
+          type,
+          color: '#f3ecdf',
+          order: prev.topics.filter((t) => t.unitId === unitId).length,
+          pinned: false,
+        };
+        qc.setQueryData<TreeData>(TREE_KEY, {
+          ...prev,
+          topics: [...prev.topics, optimistic],
+        });
+      }
+      return { prev, tempId };
+    },
+    onSuccess: (data, _vars, ctx) => {
+      qc.setQueryData<TreeData>(TREE_KEY, (curr) => {
+        if (!curr) return curr;
+        const hasTemp = ctx?.tempId && curr.topics.some((t) => t.id === ctx.tempId);
+        return {
+          ...curr,
+          topics: hasTemp
+            ? curr.topics.map((t) => (t.id === ctx.tempId ? data.topic : t))
+            : [...curr.topics, data.topic],
+        };
+      });
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
+    },
   });
 }
 
@@ -273,10 +391,19 @@ export function useUpdateTopic() {
       }
       return { prev };
     },
+    onSuccess: (data) => {
+      qc.setQueryData<TreeData>(TREE_KEY, (curr) =>
+        curr
+          ? {
+              ...curr,
+              topics: curr.topics.map((t) => (t.id === data.topic.id ? data.topic : t)),
+            }
+          : curr,
+      );
+    },
     onError: (_e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: TREE_KEY }),
   });
 }
 
@@ -298,7 +425,6 @@ export function useDeleteTopic() {
     onError: (_e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: TREE_KEY }),
   });
 }
 
@@ -307,7 +433,42 @@ export function useDuplicateTopic() {
   return useMutation({
     mutationFn: (id: string) =>
       apiFetch<{ topic: TopicItem }>(`/topics/${id}/duplicate`, { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: TREE_KEY }),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: TREE_KEY });
+      const prev = qc.getQueryData<TreeData>(TREE_KEY);
+      const tempId = `temp-dup-${Date.now()}`;
+      if (prev) {
+        const src = prev.topics.find((t) => t.id === id);
+        if (src) {
+          const optimistic: TopicItem = {
+            ...src,
+            id: tempId,
+            name: `${src.name} (Copy)`,
+            order: prev.topics.filter((t) => t.unitId === src.unitId).length,
+          };
+          qc.setQueryData<TreeData>(TREE_KEY, {
+            ...prev,
+            topics: [...prev.topics, optimistic],
+          });
+        }
+      }
+      return { prev, tempId };
+    },
+    onSuccess: (data, _vars, ctx) => {
+      qc.setQueryData<TreeData>(TREE_KEY, (curr) => {
+        if (!curr) return curr;
+        const hasTemp = ctx?.tempId && curr.topics.some((t) => t.id === ctx.tempId);
+        return {
+          ...curr,
+          topics: hasTemp
+            ? curr.topics.map((t) => (t.id === ctx.tempId ? data.topic : t))
+            : [...curr.topics, data.topic],
+        };
+      });
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
+    },
   });
 }
 

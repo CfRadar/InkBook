@@ -98,10 +98,10 @@ function SortableTabRow({
     <div
       ref={setNodeRef}
       style={style}
-      className={`group relative flex items-center gap-1 rounded-r-lg border-l-4 px-2 py-1.5 text-left transition-all cursor-pointer select-none ${
+      className={`group relative flex items-center gap-1 rounded-r-lg border-l-4 px-2 py-1.5 text-left transition-all duration-200 ease-out cursor-pointer select-none ${
         isActive
           ? 'bg-[var(--tab-active)] shadow-sm font-semibold text-ink-black translate-x-0.5'
-          : 'bg-[var(--tab-bg)]/70 hover:bg-[var(--tab-active)]/80 text-neutral-700'
+          : 'bg-[var(--tab-bg)]/70 hover:bg-[var(--tab-active)]/85 hover:translate-x-0.5 text-neutral-700'
       }`}
       onClick={() => {
         if (!editing) onSelect();
@@ -255,6 +255,7 @@ interface HierarchyLayerProps {
   selectedId?: string;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  onExpand?: () => void;
   onSelect: (id: string) => void;
   onCreate: (name: string, type?: TopicType) => void;
   onRename: (id: string, name: string) => void;
@@ -275,6 +276,7 @@ export function HierarchyLayer({
   selectedId,
   collapsed,
   onToggleCollapse,
+  onExpand,
   onSelect,
   onCreate,
   onRename,
@@ -318,51 +320,56 @@ export function HierarchyLayer({
 
   const selectedItem = items.find((i) => i.id === selectedId);
 
-  if (collapsed) {
-    return (
-      <button
-        type="button"
-        onClick={onToggleCollapse}
-        title={`Open ${title}${selectedItem ? `: ${selectedItem.name}` : ''}`}
-        className="w-8 shrink-0 border-r border-[var(--border-soft)] bg-[var(--tab-bg)] hover:bg-[var(--tab-active)] flex flex-col items-center py-2.5 gap-2 transition-colors"
-      >
-        <ChevronRight className="h-3.5 w-3.5 text-neutral-500 shrink-0" />
-        {selectedItem && (
-          <span
-            className="h-2.5 w-2.5 rounded-full border border-black/15 shrink-0"
-            style={{ backgroundColor: selectedItem.color }}
-          />
-        )}
-        <span
-          className="font-ui text-[10px] font-semibold uppercase tracking-wider text-neutral-600 truncate max-h-48"
-          style={{ writingMode: 'vertical-rl' }}
-        >
-          {selectedItem ? `${title.slice(0, -1)}: ${selectedItem.name}` : title}
-        </span>
-      </button>
-    );
-  }
-
   return (
     <div
-      className="flex-1 min-w-[115px] flex flex-col border-r border-[var(--border-soft)] bg-[#efe7d8]/80 shadow-[inset_-4px_0_8px_rgba(0,0,0,0.03)]"
+      onMouseEnter={() => {
+        if (collapsed) onExpand?.();
+      }}
       style={{ zIndex: 10 - layerIndex }}
+      className={`relative flex flex-col border-r border-[var(--border-soft)] overflow-hidden transition-[flex-grow,width,min-width,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        collapsed
+          ? 'w-9 min-w-[2.25rem] flex-none bg-[var(--tab-bg)] hover:bg-[var(--tab-active)] cursor-pointer'
+          : 'flex-1 min-w-[125px] bg-[#efe7d8]/85 shadow-[inset_-4px_0_8px_rgba(0,0,0,0.03)]'
+      }`}
     >
-      {/* Layer Header */}
-      <div className="flex items-center justify-between px-2.5 py-2 border-b border-[var(--border-soft)] bg-[#e7decb]/70">
-        <span className="font-ui text-[11px] font-bold uppercase tracking-wider text-neutral-600 truncate">
-          {title}
-        </span>
+      {collapsed ? (
         <button
           type="button"
           onClick={onToggleCollapse}
-          title={`Collapse ${title}`}
-          className="rounded p-0.5 text-neutral-500 hover:bg-black/10"
-          aria-label={`Collapse ${title}`}
+          title={`Open ${title}${selectedItem ? `: ${selectedItem.name}` : ''}`}
+          className="w-full h-full flex flex-col items-center py-2.5 gap-2 transition-opacity duration-200"
         >
-          <ChevronLeft className="h-3.5 w-3.5" />
+          <ChevronRight className="h-3.5 w-3.5 text-neutral-500 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+          {selectedItem && (
+            <span
+              className="h-2.5 w-2.5 rounded-full border border-black/15 shrink-0 transition-transform duration-200"
+              style={{ backgroundColor: selectedItem.color }}
+            />
+          )}
+          <span
+            className="font-ui text-[10px] font-semibold uppercase tracking-wider text-neutral-600 truncate max-h-48"
+            style={{ writingMode: 'vertical-rl' }}
+          >
+            {selectedItem ? `${title.slice(0, -1)}: ${selectedItem.name}` : title}
+          </span>
         </button>
-      </div>
+      ) : (
+        <div className="flex-1 flex flex-col min-h-0 animate-[inkFadeIn_220ms_ease-out]">
+          {/* Layer Header */}
+          <div className="flex items-center justify-between px-2.5 py-2 border-b border-[var(--border-soft)] bg-[#e7decb]/70">
+            <span className="font-ui text-[11px] font-bold uppercase tracking-wider text-neutral-600 truncate">
+              {title}
+            </span>
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title={`Collapse ${title}`}
+              className="rounded p-0.5 text-neutral-500 hover:bg-black/10 transition-colors"
+              aria-label={`Collapse ${title}`}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
       {/* Items list */}
       <div className="flex-1 overflow-y-auto p-1.5 space-y-1">
@@ -446,6 +453,8 @@ export function HierarchyLayer({
           >
             <Plus className="h-3.5 w-3.5" /> Add
           </button>
+        </div>
+      )}
         </div>
       )}
     </div>
