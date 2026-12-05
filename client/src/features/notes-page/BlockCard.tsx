@@ -77,8 +77,8 @@ export const BlockCard = memo(function BlockCard({
         e.stopPropagation();
         onFocus();
       }}
-      className={`group relative w-full rounded-xl px-4 py-2.5 shadow-[0_1px_4px_rgba(0,0,0,0.06)] border transition-shadow ${
-        isActive ? 'border-ink-blue/50 ring-2 ring-ink-blue/15' : 'border-black/10'
+      className={`group relative w-full rounded-xl px-4 py-2.5 shadow-[0_1px_4px_rgba(0,0,0,0.06)] border transition-all duration-200 ease-out hover:shadow-[0_4px_14px_rgba(45,34,24,0.09)] ${
+        isActive ? 'border-ink-blue/50 ring-2 ring-ink-blue/15 shadow-[0_4px_16px_rgba(31,63,191,0.08)]' : 'border-black/10'
       }`}
     >
       {/* Left/Top subtle gutter controls */}
