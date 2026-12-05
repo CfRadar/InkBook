@@ -441,26 +441,14 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
               />
             )
           ) : (
-            <div className="h-full notebook-margin-bg flex items-center justify-center p-6 sm:p-10">
-              <div className="max-w-md w-full text-center rounded-2xl border border-[var(--border-soft)] bg-[#fffdf8]/95 p-7 sm:p-8 shadow-[0_14px_40px_-12px_rgba(45,34,24,0.14)] animate-[inkPopIn_260ms_ease-out]">
-                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[#d6e6fa]/70 text-ink-blue shadow-inner">
-                  <BookOpen className="h-6 w-6" />
-                </div>
+            <div className="h-full flex items-center justify-center p-8">
+              <div className="max-w-md text-center rounded-xl border border-[var(--border-soft)] bg-paper/90 p-7 shadow-[var(--shadow-paper)]">
                 <h2 className="ink-text text-3xl font-bold text-ink-blue mb-2">
                   Pick or create a Topic
                 </h2>
-                <p className="font-ui text-sm text-neutral-600 leading-relaxed mb-5">
-                  Hover or click the stacked index tabs on the left to browse or add a{' '}
-                  <span className="font-semibold text-ink-black">Subject → Unit → Topic</span>.
+                <p className="font-ui text-sm text-neutral-600">
+                  Use the stacked index tabs on the left to add a Subject → Unit → Topic.
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-2 font-ui text-[11px] text-neutral-600">
-                  <span className="rounded-full bg-[#fff3b0]/70 px-2.5 py-1 border border-black/5">
-                    Ctrl+K to Search
-                  </span>
-                  <span className="rounded-full bg-[#d4efd2]/70 px-2.5 py-1 border border-black/5">
-                    Alt+1..4 Ink Pens
-                  </span>
-                </div>
               </div>
             </div>
           )}
