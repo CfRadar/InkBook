@@ -104,7 +104,7 @@ export const QAItemCard = memo(function QAItemCard({
     <div
       ref={setNodeRef}
       style={style}
-      className="group rounded-xl border border-black/10 bg-white/40 p-2 shadow-sm space-y-1.5"
+      className="group rounded-xl border border-black/10 bg-white/55 p-2 shadow-sm transition-all duration-200 ease-out hover:shadow-[0_4px_14px_rgba(45,34,24,0.08)] hover:border-black/15 space-y-1.5"
     >
       {/* Top meta row */}
       <div className="flex items-center justify-between gap-1.5 px-1">

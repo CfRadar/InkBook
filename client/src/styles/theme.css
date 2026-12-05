@@ -87,6 +87,22 @@ a {
   scrollbar-width: none;
 }
 
+/* Warm, slim notebook scrollbars */
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(120, 100, 75, 0.22);
+  border-radius: 9999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 100, 75, 0.38);
+}
+
 /* Paper styles */
 .paper-ruled {
   background-color: var(--paper-bg);
