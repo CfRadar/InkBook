@@ -499,3 +499,47 @@ export function useReorderTopics() {
     },
   });
 }
+
+export function useMoveTopic() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      targetUnitId,
+      promoteToUnit,
+    }: {
+      id: string;
+      targetUnitId?: string;
+      promoteToUnit?: boolean;
+    }) =>
+      apiFetch<{ topic: TopicItem; createdUnit: UnitItem | null }>(`/topics/${id}/move`, {
+        method: 'POST',
+        body: JSON.stringify({ targetUnitId, promoteToUnit }),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: TREE_KEY });
+    },
+  });
+}
+
+export function useMoveUnit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      targetSubjectId,
+      promoteToSubject,
+    }: {
+      id: string;
+      targetSubjectId?: string;
+      promoteToSubject?: boolean;
+    }) =>
+      apiFetch<{ unit: UnitItem; createdSubject: SubjectItem | null }>(`/units/${id}/move`, {
+        method: 'POST',
+        body: JSON.stringify({ targetSubjectId, promoteToSubject }),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: TREE_KEY });
+    },
+  });
+}

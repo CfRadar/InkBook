@@ -30,6 +30,10 @@ import {
 } from '../../types';
 import { ArrowListExtension } from '../notes-page/ArrowListExtension';
 import {
+  TwoColumnItemExtension,
+  TwoColumnsExtension,
+} from '../notes-page/TwoColumnsExtension';
+import {
   FormulaBlockExtension,
   FormulaInlineExtension,
   renderKatexHtml,
@@ -54,6 +58,8 @@ const PRINT_EXTENSIONS = [
   Color,
   FormulaInlineExtension,
   FormulaBlockExtension,
+  TwoColumnItemExtension,
+  TwoColumnsExtension,
 ];
 
 function hydrateInlineFormulas(node: Record<string, unknown>): Record<string, unknown> {
@@ -110,6 +116,19 @@ function renderTipTapNodes(content: Record<string, unknown>): string {
           const dir = attrs.align === 'right' ? 'print-media-row-right' : 'print-media-row';
           const w = attrs.width || '40%';
           return `<div class="${dir}" style="margin:8px 0;"><div style="width:${w};flex-shrink:0;">${mediaHtml}</div><div style="flex:1;min-width:0;">${innerHtml}</div></div>`;
+        }
+        if (node.type === 'twoColumns') {
+          const cols = Array.isArray(node.content) ? (node.content as Record<string, unknown>[]) : [];
+          const colsHtml = cols
+            .map((col) => {
+              const inner = renderTipTapNodes({
+                type: 'doc',
+                content: Array.isArray(col.content) ? col.content : [],
+              });
+              return `<div class="ink-two-column">${inner}</div>`;
+            })
+            .join('');
+          return `<div class="ink-two-columns">${colsHtml}</div>`;
         }
         if (node.type === 'notebookDrawing') {
           const attrs = (node.attrs ?? {}) as { svgPreview?: string; width?: string };

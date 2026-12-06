@@ -1,8 +1,8 @@
-import { memo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Editor } from '@tiptap/react';
-import { ChevronDown, ChevronRight, Copy, GripVertical, ImagePlus, Pencil, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, GripVertical, ImagePlus, Pencil, Star, Trash2 } from 'lucide-react';
 import { ColorPopover } from '../../components/ui/ColorPopover';
 import type { Block, InkColor } from '../../types';
 import { uploadImageFile } from '../images/upload-image';
@@ -11,25 +11,52 @@ import { TipTapBlockEditor } from './TipTapBlockEditor';
 interface BlockCardProps {
   block: Block;
   isActive: boolean;
+  autoFocus?: boolean;
   activeInk: InkColor;
   readOnly: boolean;
   onFocus: (editor?: Editor) => void;
   onChangeContent: (content: Record<string, unknown>) => void;
   onChangeColor: (color: string) => void;
   onToggleCollapse: () => void;
+  onToggleStar: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+}
+
+function extractFirstLine(node: unknown): string {
+  const walk = (n: unknown): string => {
+    if (!n || typeof n !== 'object') return '';
+    const rec = n as { type?: string; text?: string; content?: unknown[]; attrs?: { latex?: string } };
+    if (rec.type === 'text' && typeof rec.text === 'string') {
+      return rec.text;
+    }
+    if (rec.type === 'formulaInline' || rec.type === 'formulaBlock') {
+      return rec.attrs?.latex ? `$${rec.attrs.latex}$` : '';
+    }
+    if (Array.isArray(rec.content)) {
+      for (const child of rec.content) {
+        const line = walk(child).trim();
+        if (line) return line;
+      }
+    }
+    return '';
+  };
+  const first = walk(node).replace(/\s+/g, ' ').trim();
+  if (!first) return 'Empty block';
+  return first.length > 120 ? `${first.slice(0, 117)}...` : first;
 }
 
 export const BlockCard = memo(function BlockCard({
   block,
   isActive,
+  autoFocus = false,
   activeInk,
   readOnly,
   onFocus,
   onChangeContent,
   onChangeColor,
   onToggleCollapse,
+  onToggleStar,
   onDuplicate,
   onDelete,
 }: BlockCardProps) {
@@ -40,7 +67,15 @@ export const BlockCard = memo(function BlockCard({
 
   const [colorOpen, setColorOpen] = useState(false);
   const editorRef = useRef<Editor | null>(null);
+  const autoFocusRef = useRef(autoFocus);
+  autoFocusRef.current = autoFocus;
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (autoFocus && editorRef.current && !block.collapsed && !readOnly) {
+      editorRef.current.commands.focus('end');
+    }
+  }, [autoFocus, block.collapsed, readOnly]);
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -78,7 +113,11 @@ export const BlockCard = memo(function BlockCard({
         onFocus();
       }}
       className={`group relative w-full rounded-xl px-4 py-2.5 shadow-[0_1px_4px_rgba(0,0,0,0.06)] border transition-all duration-200 ease-out hover:shadow-[0_4px_14px_rgba(45,34,24,0.09)] ${
-        isActive ? 'border-ink-blue/50 ring-2 ring-ink-blue/15 shadow-[0_4px_16px_rgba(31,63,191,0.08)]' : 'border-black/10'
+        isActive
+          ? 'border-ink-blue/50 ring-2 ring-ink-blue/15 shadow-[0_4px_16px_rgba(31,63,191,0.08)]'
+          : block.starred
+            ? 'border-amber-400/80 ring-1 ring-amber-300/40'
+            : 'border-black/10'
       }`}
     >
       {/* Left/Top subtle gutter controls */}
@@ -187,6 +226,23 @@ export const BlockCard = memo(function BlockCard({
             />
             <button
               type="button"
+              disabled={readOnly}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleStar();
+              }}
+              title={block.starred ? 'Unstar important block' : 'Star as important'}
+              aria-label={block.starred ? 'Unstar important block' : 'Star as important'}
+              className={`rounded p-0.5 transition-opacity ${
+                block.starred
+                  ? 'text-amber-500 opacity-100'
+                  : 'text-neutral-500 opacity-0 group-hover:opacity-75 hover:!opacity-100'
+              }`}
+            >
+              <Star className={`h-3.5 w-3.5 ${block.starred ? 'fill-amber-400' : ''}`} />
+            </button>
+            <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onDuplicate();
@@ -227,10 +283,15 @@ export const BlockCard = memo(function BlockCard({
           onChange={onChangeContent}
           onEditorReady={(ed) => {
             editorRef.current = ed;
+            if (ed && autoFocusRef.current && !readOnly) {
+              requestAnimationFrame(() => ed.commands.focus('end'));
+            }
           }}
         />
       ) : (
-        <p className="font-ui text-xs italic text-neutral-600 py-0.5">Block collapsed</p>
+        <p className="ink-text text-[17px] text-neutral-700 truncate py-0.5">
+          {extractFirstLine(block.content)}
+        </p>
       )}
     </div>
   );

@@ -285,6 +285,68 @@ a {
   border-radius: 0.5rem;
 }
 
+/* Tapered pen-stroke horizontal divider centered vertically in its line */
+.ink-editor hr {
+  border: none;
+  height: 18px;
+  margin: 0.25rem 0;
+  background: transparent;
+  position: relative;
+}
+.ink-editor hr::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 3px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    ellipse 52% 100% at 50% 50%,
+    rgba(31, 41, 55, 0.85) 0%,
+    rgba(31, 41, 55, 0.65) 45%,
+    rgba(31, 41, 55, 0.12) 88%,
+    transparent 100%
+  );
+  clip-path: polygon(
+    0% 50%,
+    14% 28%,
+    50% 0%,
+    86% 28%,
+    100% 50%,
+    86% 72%,
+    50% 100%,
+    14% 72%
+  );
+}
+
+/* Side-by-side 2-column layout inside notes */
+.ink-two-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.1rem;
+  margin: 0.5rem 0;
+}
+.ink-two-column {
+  min-width: 0;
+  border-left: 2px solid rgba(139, 111, 71, 0.2);
+  padding-left: 0.75rem;
+}
+.ink-two-column:first-child {
+  border-left: none;
+  padding-left: 0;
+}
+@media (max-width: 639px) {
+  .ink-two-columns {
+    grid-template-columns: 1fr;
+  }
+  .ink-two-column {
+    border-left: none;
+    padding-left: 0;
+  }
+}
+
 @media (max-width: 639px) {
   .notebook-media-float {
     float: none !important;

@@ -6,6 +6,7 @@ import {
   Bold,
   Check,
   Code,
+  Columns2,
   Columns3,
   FileCode,
   Heading1,
@@ -264,6 +265,18 @@ export function FormattingBar({ editor }: FormattingBarProps) {
         className={btnClass(editor?.isActive('codeBlock'))}
       >
         <FileCode className="h-3.5 w-3.5" />
+      </button>
+
+      {/* 2-Column side-by-side text layout */}
+      <button
+        type="button"
+        disabled={disabled}
+        title="Insert 2 Columns (side-by-side text)"
+        onClick={() => editor?.chain().focus().insertTwoColumns().run()}
+        className={`inline-flex items-center gap-1 ${btnClass(editor?.isActive('twoColumns'))}`}
+      >
+        <Columns2 className="h-3.5 w-3.5" />
+        <span className="font-ui text-[11px] font-medium">2 Cols</span>
       </button>
 
       {/* Table Menu */}

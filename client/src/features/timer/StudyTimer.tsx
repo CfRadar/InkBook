@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Pause, Play, RotateCcw, Timer as TimerIcon } from 'lucide-react';
 
 function playChime() {
@@ -26,6 +27,8 @@ export function StudyTimer() {
   const [running, setRunning] = useState(false);
   const [customMins, setCustomMins] = useState('30');
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState<{ top: number; right: number }>({ top: 44, right: 16 });
 
   useEffect(() => {
     if (!running) return;
@@ -44,14 +47,33 @@ export function StudyTimer() {
   }, [running, mode]);
 
   useEffect(() => {
+    if (!open) return;
+    const updatePos = () => {
+      if (!containerRef.current) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      setCoords({
+        top: rect.bottom + 6,
+        right: Math.max(8, window.innerWidth - rect.right),
+      });
+    };
+    updatePos();
     const onClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inButton = containerRef.current?.contains(target);
+      const inDropdown = dropdownRef.current?.contains(target);
+      if (!inButton && !inDropdown) {
         setOpen(false);
       }
     };
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
     document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
-  }, []);
+    return () => {
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+      document.removeEventListener('mousedown', onClick);
+    };
+  }, [open]);
 
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
@@ -79,8 +101,13 @@ export function StudyTimer() {
         <span className="font-mono">{running || seconds !== 25 * 60 ? formatted : 'Timer'}</span>
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-9 z-50 w-64 rounded-xl border border-[var(--border-soft)] bg-[#fffdf8] p-3.5 shadow-xl space-y-3">
+      {open &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            style={{ top: coords.top, right: coords.right }}
+            className="fixed z-[70] w-64 rounded-xl border border-[var(--border-soft)] bg-[#fffdf8] p-3.5 shadow-xl space-y-3"
+          >
           <div className="flex items-center justify-between">
             <span className="font-ui text-xs font-bold uppercase tracking-wider text-neutral-600">
               Study Timer
@@ -177,8 +204,9 @@ export function StudyTimer() {
               </div>
             </>
           )}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

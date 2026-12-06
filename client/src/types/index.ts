@@ -73,6 +73,7 @@ export interface Block {
   content: Record<string, unknown>;
   ink?: InkColor;
   collapsed?: boolean;
+  starred?: boolean;
 }
 
 export type FloatingImageItem = {

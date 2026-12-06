@@ -1,7 +1,27 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { ApiError, apiFetch } from '../../lib/api';
 import type { PageResponse } from '../../types';
-import { usePageStore } from './page-store';
+import {
+  getCachedPage,
+  setCachedPage,
+  usePageStore,
+} from './page-store';
+
+const inflightPrefetch = new Set<string>();
+
+export async function prefetchTopicPage(topicId: string, isSharedRoute = false) {
+  if (!topicId || getCachedPage(topicId) || inflightPrefetch.has(topicId)) return;
+  inflightPrefetch.add(topicId);
+  try {
+    const endpoint = isSharedRoute ? `/shared/topics/${topicId}/page` : `/topics/${topicId}/page`;
+    const res = await apiFetch<PageResponse>(endpoint);
+    setCachedPage(topicId, res.page.content, res.page.version, res.page.readOnly);
+  } catch {
+    // Ignore hover prefetch errors
+  } finally {
+    inflightPrefetch.delete(topicId);
+  }
+}
 
 export function usePageAutosave(topicId: string | undefined, isSharedRoute = false) {
   const doc = usePageStore((s) => s.doc);
@@ -10,6 +30,7 @@ export function usePageAutosave(topicId: string | undefined, isSharedRoute = fal
   const saveStatus = usePageStore((s) => s.saveStatus);
   const storeTopicId = usePageStore((s) => s.topicId);
   const loadPage = usePageStore((s) => s.loadPage);
+  const hydrateFromCache = usePageStore((s) => s.hydrateFromCache);
   const setSaveStatus = usePageStore((s) => s.setSaveStatus);
   const markSaved = usePageStore((s) => s.markSaved);
 
@@ -18,10 +39,24 @@ export function usePageAutosave(topicId: string | undefined, isSharedRoute = fal
 
   const fetchAndLoad = useCallback(async () => {
     if (!topicId) return;
+    const hadCache = hydrateFromCache(topicId);
+    const cachedVersion = hadCache ? getCachedPage(topicId)?.version : undefined;
     const endpoint = isSharedRoute ? `/shared/topics/${topicId}/page` : `/topics/${topicId}/page`;
     const res = await apiFetch<PageResponse>(endpoint);
+    const current = usePageStore.getState();
+    // If we already rendered from cache and server version hasn't changed (or user is typing), keep instant state
+    if (
+      hadCache &&
+      cachedVersion === res.page.version &&
+      current.topicId === topicId
+    ) {
+      return;
+    }
+    if (current.topicId === topicId && current.saveStatus === 'dirty') {
+      return;
+    }
     loadPage(topicId, res.page.content, res.page.version, res.page.readOnly);
-  }, [topicId, isSharedRoute, loadPage]);
+  }, [topicId, isSharedRoute, hydrateFromCache, loadPage]);
 
   useEffect(() => {
     void fetchAndLoad();

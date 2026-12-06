@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthRequest } from '../middleware/auth.js';
 import { Unit } from '../models/unit.js';
+import { Subject } from '../models/subject.js';
 import { Topic } from '../models/topic.js';
 import { parseObjectId } from '../lib/object-id.js';
 import { AppError } from '../lib/errors.js';
@@ -121,6 +122,80 @@ unitsRouter.post('/:id/topics', async (req: AuthRequest, res, next) => {
         order: topic.order,
         pinned: topic.pinned,
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const moveUnitSchema = z.object({
+  targetSubjectId: z.string().optional(),
+  promoteToSubject: z.boolean().optional(),
+});
+
+unitsRouter.post('/:id/move', async (req: AuthRequest, res, next) => {
+  try {
+    const userId = req.userId!;
+    const unitId = parseObjectId(req.params.id, 'unitId');
+    const data = moveUnitSchema.parse(req.body);
+
+    const source = await Unit.findOne({ _id: unitId, userId, deletedAt: null });
+    if (!source) {
+      throw new AppError(404, 'NOT_FOUND', 'Unit not found');
+    }
+
+    let createdSubject: {
+      id: string;
+      name: string;
+      color: string;
+      order: number;
+    } | null = null;
+
+    if (data.promoteToSubject) {
+      const lastSubj = await Subject.findOne({ userId, deletedAt: null }).sort({ order: -1 }).lean();
+      const subjOrder = lastSubj ? lastSubj.order + 1 : 0;
+      const newSubject = await Subject.create({
+        userId,
+        name: source.name,
+        color: source.color,
+        order: subjOrder,
+      });
+      source.subjectId = newSubject._id;
+      source.order = 0;
+      await source.save();
+      await Topic.updateMany({ unitId: source._id, userId }, { $set: { subjectId: newSubject._id } });
+      createdSubject = {
+        id: newSubject._id.toString(),
+        name: newSubject.name,
+        color: newSubject.color,
+        order: newSubject.order,
+      };
+    } else if (data.targetSubjectId) {
+      const targetSubjObjId = parseObjectId(data.targetSubjectId, 'targetSubjectId');
+      const targetSubject = await Subject.findOne({ _id: targetSubjObjId, userId, deletedAt: null }).lean();
+      if (!targetSubject) {
+        throw new AppError(404, 'NOT_FOUND', 'Target subject not found');
+      }
+      const lastUnit = await Unit.findOne({ subjectId: targetSubject._id, userId, deletedAt: null })
+        .sort({ order: -1 })
+        .lean();
+      source.subjectId = targetSubject._id;
+      source.order = lastUnit ? lastUnit.order + 1 : 0;
+      await source.save();
+      await Topic.updateMany({ unitId: source._id, userId }, { $set: { subjectId: targetSubject._id } });
+    } else {
+      throw new AppError(400, 'BAD_REQUEST', 'Provide targetSubjectId or promoteToSubject');
+    }
+
+    res.json({
+      unit: {
+        id: source._id.toString(),
+        subjectId: source.subjectId.toString(),
+        name: source.name,
+        color: source.color,
+        order: source.order,
+      },
+      createdSubject,
     });
   } catch (err) {
     next(err);

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthRequest } from '../middleware/auth.js';
 import { Topic } from '../models/topic.js';
+import { Unit } from '../models/unit.js';
 import { findPageAcrossPool, getWritePageModel } from '../models/page.js';
 import { findQAAcrossPool, getWriteQAModel } from '../models/qa.js';
 import { parseObjectId } from '../lib/object-id.js';
@@ -143,6 +144,87 @@ topicsRouter.post('/:id/duplicate', async (req: AuthRequest, res, next) => {
         order: copy.order,
         pinned: copy.pinned,
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const moveTopicSchema = z.object({
+  targetUnitId: z.string().optional(),
+  promoteToUnit: z.boolean().optional(),
+});
+
+topicsRouter.post('/:id/move', async (req: AuthRequest, res, next) => {
+  try {
+    const userId = req.userId!;
+    const topicId = parseObjectId(req.params.id, 'topicId');
+    const data = moveTopicSchema.parse(req.body);
+
+    const source = await Topic.findOne({ _id: topicId, userId, deletedAt: null });
+    if (!source) {
+      throw new AppError(404, 'NOT_FOUND', 'Topic not found');
+    }
+
+    let createdUnit: {
+      id: string;
+      subjectId: string;
+      name: string;
+      color: string;
+      order: number;
+    } | null = null;
+
+    if (data.promoteToUnit) {
+      const lastUnit = await Unit.findOne({ subjectId: source.subjectId, userId, deletedAt: null })
+        .sort({ order: -1 })
+        .lean();
+      const unitOrder = lastUnit ? lastUnit.order + 1 : 0;
+      const newUnit = await Unit.create({
+        userId,
+        subjectId: source.subjectId,
+        name: source.name,
+        color: source.color,
+        order: unitOrder,
+      });
+      source.unitId = newUnit._id;
+      source.order = 0;
+      await source.save();
+      createdUnit = {
+        id: newUnit._id.toString(),
+        subjectId: newUnit.subjectId.toString(),
+        name: newUnit.name,
+        color: newUnit.color,
+        order: newUnit.order,
+      };
+    } else if (data.targetUnitId) {
+      const targetUnitObjId = parseObjectId(data.targetUnitId, 'targetUnitId');
+      const targetUnit = await Unit.findOne({ _id: targetUnitObjId, userId, deletedAt: null }).lean();
+      if (!targetUnit) {
+        throw new AppError(404, 'NOT_FOUND', 'Target unit not found');
+      }
+      const lastTopic = await Topic.findOne({ unitId: targetUnit._id, userId, deletedAt: null })
+        .sort({ order: -1 })
+        .lean();
+      source.unitId = targetUnit._id;
+      source.subjectId = targetUnit.subjectId;
+      source.order = lastTopic ? lastTopic.order + 1 : 0;
+      await source.save();
+    } else {
+      throw new AppError(400, 'BAD_REQUEST', 'Provide targetUnitId or promoteToUnit');
+    }
+
+    res.json({
+      topic: {
+        id: source._id.toString(),
+        unitId: source.unitId.toString(),
+        subjectId: source.subjectId.toString(),
+        name: source.name,
+        type: source.type,
+        color: source.color,
+        order: source.order,
+        pinned: source.pinned,
+      },
+      createdUnit,
     });
   } catch (err) {
     next(err);

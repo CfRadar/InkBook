@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getMarkRange } from '@tiptap/core';
+import { Extension, getMarkRange } from '@tiptap/core';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
@@ -17,6 +17,7 @@ import Color from '@tiptap/extension-color';
 import { INK_HEX, type InkColor } from '../../types';
 import { uploadImageFile } from '../images/upload-image';
 import { ArrowListExtension } from './ArrowListExtension';
+import { TwoColumnItemExtension, TwoColumnsExtension } from './TwoColumnsExtension';
 import { NotebookImageExtension } from './NotebookImageExtension';
 import { NotebookDrawingExtension } from './NotebookDrawingExtension';
 import { MediaRowExtension } from './MediaRowExtension';
@@ -24,6 +25,38 @@ import { FormulaBlockExtension, FormulaInlineExtension } from './FormulaExtensio
 import { PictureInPicture2, Video } from 'lucide-react';
 import { findYouTubeUrlAtOffset, parseYouTubeUrl } from '../../lib/youtube';
 import { useUIStore } from '../../app/ui-store';
+
+const TabIndentExtension = Extension.create({
+  name: 'tabIndent',
+  addKeyboardShortcuts() {
+    const isInsideListOrTable = () =>
+      this.editor.isActive('table') ||
+      this.editor.isActive('bulletList') ||
+      this.editor.isActive('orderedList') ||
+      this.editor.isActive('taskList');
+
+    return {
+      Tab: () => {
+        if (isInsideListOrTable()) return false;
+        return this.editor.commands.insertContent('\u00A0\u00A0\u00A0\u00A0');
+      },
+      'Shift-Tab': () => {
+        if (isInsideListOrTable()) return false;
+        const { state, dispatch } = this.editor.view;
+        const { from, empty } = state.selection;
+        if (!empty) return true;
+        const lookback = Math.min(4, from);
+        if (lookback <= 0) return true;
+        const before = state.doc.textBetween(from - lookback, from, '', '');
+        const match = before.match(/[\u00A0 ]+$/);
+        if (match) {
+          dispatch(state.tr.delete(from - match[0].length, from));
+        }
+        return true;
+      },
+    };
+  },
+});
 
 interface YouTubeLinkMatch {
   embedUrl: string;
@@ -55,6 +88,12 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
   const debounceRef = useRef<number | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const activeInkRef = useRef(activeInk);
+  activeInkRef.current = activeInk;
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
+  const editableRef = useRef(editable);
+  editableRef.current = editable;
   const [ytMatch, setYtMatch] = useState<YouTubeLinkMatch | null>(null);
 
   const detectYouTubeAtCursor = useCallback((ed: Editor | null) => {
@@ -118,6 +157,9 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
         heading: { levels: [1, 2, 3] },
       }),
       ArrowListExtension,
+      TwoColumnItemExtension,
+      TwoColumnsExtension,
+      TabIndentExtension,
       Underline,
       Highlight.configure({ multicolor: true }),
       TaskList,
@@ -199,9 +241,21 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
     onFocus: ({ editor: ed }) => {
       onFocus?.(ed);
       detectYouTubeAtCursor(ed);
+      if (editableRef.current && ed.state.selection.empty) {
+        const currentColor = ed.getAttributes('textStyle').color as string | undefined;
+        if (!currentColor) {
+          ed.chain().setColor(INK_HEX[activeInkRef.current]).run();
+        }
+      }
     },
     onSelectionUpdate: ({ editor: ed }) => {
       detectYouTubeAtCursor(ed);
+      if (isActiveRef.current && editableRef.current && ed.isFocused && ed.state.selection.empty) {
+        const currentColor = ed.getAttributes('textStyle').color as string | undefined;
+        if (!currentColor) {
+          ed.chain().setColor(INK_HEX[activeInkRef.current]).run();
+        }
+      }
     },
     onUpdate: ({ editor: ed }) => {
       detectYouTubeAtCursor(ed);

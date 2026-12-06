@@ -18,6 +18,7 @@ import {
   Plus,
   Redo2,
   RefreshCw,
+  Star,
   Undo2,
 } from 'lucide-react';
 import { BLOCK_PALETTE, INK_HEX, type InkColor } from '../../types';
@@ -57,6 +58,7 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
   const updateBlockContent = usePageStore((s) => s.updateBlockContent);
   const updateBlockColor = usePageStore((s) => s.updateBlockColor);
   const toggleBlockCollapse = usePageStore((s) => s.toggleBlockCollapse);
+  const toggleBlockStar = usePageStore((s) => s.toggleBlockStar);
   const duplicateBlock = usePageStore((s) => s.duplicateBlock);
   const deleteBlock = usePageStore((s) => s.deleteBlock);
   const reorderBlocks = usePageStore((s) => s.reorderBlocks);
@@ -72,6 +74,8 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
   const [headingColorOpen, setHeadingColorOpen] = useState(false);
   const [defaultBlockColor, setDefaultBlockColor] = useState<string>('#fff3b0');
   const [snapToGrid, setSnapToGrid] = useState(false);
+  const [starredOnly, setStarredOnly] = useState(false);
+  const [autoFocusBlockId, setAutoFocusBlockId] = useState<string | null>(null);
   const setActiveEditor = useUIStore((s) => s.setActiveEditor);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -85,7 +89,8 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
       if (readOnly) return;
       if (e.ctrlKey && e.key === 'Enter') {
         e.preventDefault();
-        addBlock(defaultBlockColor, activeBlockId);
+        const id = addBlock(defaultBlockColor, activeBlockId);
+        setAutoFocusBlockId(id);
       } else if (e.altKey && e.key === '1') {
         e.preventDefault();
         setActiveInk('black');
@@ -201,14 +206,27 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
         <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
           {!readOnly && (
-            <div className="relative">
+            <div className="relative inline-flex items-center">
               <button
                 type="button"
-                onClick={() => setPaletteOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-soft)] bg-white px-2.5 py-1 font-ui text-xs font-semibold text-ink-black shadow-sm hover:bg-neutral-50"
+                onClick={() => {
+                  const id = addBlock(defaultBlockColor, activeBlockId);
+                  setAutoFocusBlockId(id);
+                  setPaletteOpen(false);
+                }}
+                title="Add new block (Ctrl+Enter)"
+                className="inline-flex items-center gap-1.5 rounded-l-md border border-[var(--border-soft)] bg-white px-2.5 py-1 font-ui text-xs font-semibold text-ink-black shadow-sm hover:bg-neutral-50"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Block
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaletteOpen((v) => !v)}
+                title="Choose block colour"
+                aria-label="Choose block colour"
+                className="inline-flex items-center rounded-r-md border border-l-0 border-[var(--border-soft)] bg-white px-1.5 py-1.5 shadow-sm hover:bg-neutral-50"
+              >
                 <span
                   className="h-3 w-3 rounded-full border border-black/20"
                   style={{ backgroundColor: defaultBlockColor }}
@@ -227,7 +245,8 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
                         title={swatch.name}
                         onClick={() => {
                           setDefaultBlockColor(swatch.hex);
-                          addBlock(swatch.hex, activeBlockId);
+                          const id = addBlock(swatch.hex, activeBlockId);
+                          setAutoFocusBlockId(id);
                           setPaletteOpen(false);
                         }}
                         className="h-6 w-6 rounded-full border border-black/15 transition-transform hover:scale-110"
@@ -239,6 +258,20 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
               )}
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => setStarredOnly((v) => !v)}
+            title="Show only starred important blocks"
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-ui text-xs font-medium transition-colors ${
+              starredOnly
+                ? 'border-amber-400 bg-amber-50 text-amber-800'
+                : 'border-[var(--border-soft)] bg-white text-neutral-600 hover:bg-neutral-50'
+            }`}
+          >
+            <Star className={`h-3.5 w-3.5 ${starredOnly ? 'fill-amber-400 text-amber-500' : ''}`} />
+            <span className="hidden sm:inline">Starred</span>
+          </button>
 
           {/* Ink Toggle (Black, Blue, Red, Green) */}
           {!readOnly && (
@@ -446,24 +479,29 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
               items={doc.blocks.map((b) => b.id)}
               strategy={verticalListSortingStrategy}
             >
-              {doc.blocks.map((block) => (
-                <BlockCard
-                  key={block.id}
-                  block={block}
-                  isActive={activeBlockId === block.id}
-                  activeInk={activeInk}
-                  readOnly={readOnly}
-                  onFocus={(ed) => {
-                    setActiveBlockId(block.id);
-                    if (ed) setActiveEditor(ed);
-                  }}
-                  onChangeContent={(content) => updateBlockContent(block.id, content)}
-                  onChangeColor={(color) => updateBlockColor(block.id, color)}
-                  onToggleCollapse={() => toggleBlockCollapse(block.id)}
-                  onDuplicate={() => duplicateBlock(block.id)}
-                  onDelete={() => deleteBlock(block.id)}
-                />
-              ))}
+              {doc.blocks
+                .filter((b) => !starredOnly || b.starred)
+                .map((block) => (
+                  <BlockCard
+                    key={block.id}
+                    block={block}
+                    isActive={activeBlockId === block.id}
+                    autoFocus={autoFocusBlockId === block.id}
+                    activeInk={activeInk}
+                    readOnly={readOnly}
+                    onFocus={(ed) => {
+                      setActiveBlockId(block.id);
+                      if (autoFocusBlockId === block.id) setAutoFocusBlockId(null);
+                      if (ed) setActiveEditor(ed);
+                    }}
+                    onChangeContent={(content) => updateBlockContent(block.id, content)}
+                    onChangeColor={(color) => updateBlockColor(block.id, color)}
+                    onToggleCollapse={() => toggleBlockCollapse(block.id)}
+                    onToggleStar={() => toggleBlockStar(block.id)}
+                    onDuplicate={() => duplicateBlock(block.id)}
+                    onDelete={() => deleteBlock(block.id)}
+                  />
+                ))}
             </SortableContext>
           </DndContext>
 
@@ -478,8 +516,10 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
                     JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] });
                 if (isLastEmpty) {
                   setActiveBlockId(last.id);
+                  setAutoFocusBlockId(last.id);
                 } else {
-                  addBlock(defaultBlockColor, last?.id);
+                  const id = addBlock(defaultBlockColor, last?.id);
+                  setAutoFocusBlockId(id);
                 }
               }}
               className="min-h-[120px] pt-4 cursor-text"

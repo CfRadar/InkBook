@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -42,11 +42,13 @@ interface SortableTabRowProps {
   isActive: boolean;
   readOnly?: boolean;
   onSelect: () => void;
+  onHover?: () => void;
   onRename: (name: string) => void;
   onColorChange: (color: string) => void;
   onDelete: () => void;
   onDuplicate?: () => void;
   onTogglePin?: () => void;
+  extraMenuItems?: (closeMenu: () => void) => ReactNode;
 }
 
 function SortableTabRow({
@@ -54,11 +56,13 @@ function SortableTabRow({
   isActive,
   readOnly,
   onSelect,
+  onHover,
   onRename,
   onColorChange,
   onDelete,
   onDuplicate,
   onTogglePin,
+  extraMenuItems,
 }: SortableTabRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
@@ -106,6 +110,7 @@ function SortableTabRow({
       onClick={() => {
         if (!editing) onSelect();
       }}
+      onMouseEnter={() => onHover?.()}
     >
       {/* Colour tab stripe */}
       <span
@@ -219,6 +224,7 @@ function SortableTabRow({
                   <Copy className="h-3.5 w-3.5" /> Duplicate
                 </button>
               )}
+              {extraMenuItems?.(() => setMenuOpen(false))}
               <button
                 type="button"
                 onClick={() => {
@@ -257,6 +263,7 @@ interface HierarchyLayerProps {
   onToggleCollapse: () => void;
   onExpand?: () => void;
   onSelect: (id: string) => void;
+  onHoverItem?: (id: string) => void;
   onCreate: (name: string, type?: TopicType) => void;
   onRename: (id: string, name: string) => void;
   onColorChange: (id: string, color: string) => void;
@@ -264,6 +271,7 @@ interface HierarchyLayerProps {
   onReorder: (ids: string[]) => void;
   onDuplicate?: (id: string) => void;
   onTogglePin?: (id: string, pinned: boolean) => void;
+  extraMenuItems?: (item: LayerItemData, closeMenu: () => void) => ReactNode;
   allowTopicType?: boolean;
   readOnly?: boolean;
   emptyText?: string;
@@ -278,6 +286,7 @@ export function HierarchyLayer({
   onToggleCollapse,
   onExpand,
   onSelect,
+  onHoverItem,
   onCreate,
   onRename,
   onColorChange,
@@ -285,6 +294,7 @@ export function HierarchyLayer({
   onReorder,
   onDuplicate,
   onTogglePin,
+  extraMenuItems,
   allowTopicType,
   readOnly,
   emptyText = 'None yet',
@@ -385,12 +395,16 @@ export function HierarchyLayer({
                 isActive={item.id === selectedId}
                 readOnly={readOnly}
                 onSelect={() => onSelect(item.id)}
+                onHover={onHoverItem ? () => onHoverItem(item.id) : undefined}
                 onRename={(name) => onRename(item.id, name)}
                 onColorChange={(color) => onColorChange(item.id, color)}
                 onDelete={() => onDelete(item.id)}
                 onDuplicate={onDuplicate ? () => onDuplicate(item.id) : undefined}
                 onTogglePin={
                   onTogglePin ? () => onTogglePin(item.id, !item.pinned) : undefined
+                }
+                extraMenuItems={
+                  extraMenuItems ? (closeMenu) => extraMenuItems(item, closeMenu) : undefined
                 }
               />
             ))}

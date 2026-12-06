@@ -15,6 +15,7 @@ interface QAState {
   revealedIds: Record<string, boolean>;
 
   loadQA: (topicId: string, doc: QADoc, version: number, readOnly: boolean) => void;
+  hydrateFromCache: (topicId: string) => boolean;
   setHeadingColor: (color: string) => void;
   toggleTestMode: () => void;
   revealAnswer: (id: string) => void;
@@ -46,6 +47,26 @@ const emptyTipTapDoc = (text = '') => ({
   content: text ? [{ type: 'paragraph', content: [{ type: 'text', text }] }] : [{ type: 'paragraph' }],
 });
 
+interface CachedQAEntry {
+  doc: QADoc;
+  version: number;
+  readOnly: boolean;
+}
+
+const qaCache = new Map<string, CachedQAEntry>();
+
+export function setCachedQA(topicId: string, doc: QADoc, version: number, readOnly: boolean) {
+  qaCache.set(topicId, {
+    doc: JSON.parse(JSON.stringify(doc)) as QADoc,
+    version,
+    readOnly,
+  });
+}
+
+export function getCachedQA(topicId: string): CachedQAEntry | undefined {
+  return qaCache.get(topicId);
+}
+
 export const useQAStore = create<QAState>()(
   immer((set) => ({
     topicId: null,
@@ -58,6 +79,10 @@ export const useQAStore = create<QAState>()(
 
     loadQA: (topicId, doc, version, readOnly) =>
       set((state) => {
+        if (state.topicId && state.doc) {
+          setCachedQA(state.topicId, state.doc, state.version, state.readOnly);
+        }
+        setCachedQA(topicId, doc, version, readOnly);
         state.topicId = topicId;
         state.doc = doc;
         state.version = version;
@@ -65,6 +90,23 @@ export const useQAStore = create<QAState>()(
         state.saveStatus = 'saved';
         state.revealedIds = {};
       }),
+
+    hydrateFromCache: (topicId) => {
+      const cached = qaCache.get(topicId);
+      if (!cached) return false;
+      set((state) => {
+        if (state.topicId && state.doc && state.topicId !== topicId) {
+          setCachedQA(state.topicId, state.doc, state.version, state.readOnly);
+        }
+        state.topicId = topicId;
+        state.doc = JSON.parse(JSON.stringify(cached.doc)) as QADoc;
+        state.version = cached.version;
+        state.readOnly = cached.readOnly;
+        state.saveStatus = 'saved';
+        state.revealedIds = {};
+      });
+      return true;
+    },
 
     setHeadingColor: (color) =>
       set((state) => {
@@ -251,6 +293,9 @@ export const useQAStore = create<QAState>()(
         state.version = newVersion;
         if (state.saveStatus === 'saving') {
           state.saveStatus = 'saved';
+        }
+        if (state.topicId && state.doc) {
+          setCachedQA(state.topicId, state.doc, newVersion, state.readOnly);
         }
       }),
   })),

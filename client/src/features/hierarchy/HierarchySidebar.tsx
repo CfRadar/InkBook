@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronDown, ChevronRight, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, FolderInput, Users } from 'lucide-react';
 import { useSharedTree } from '../sharing/sharing-api';
+import { prefetchTopicPage } from '../notes-page/use-page-autosave';
 import { HierarchyLayer } from './HierarchyLayer';
 import {
   useCreateSubject,
@@ -11,6 +12,8 @@ import {
   useDeleteTopic,
   useDeleteUnit,
   useDuplicateTopic,
+  useMoveTopic,
+  useMoveUnit,
   useReorderSubjects,
   useReorderTopics,
   useReorderUnits,
@@ -57,6 +60,8 @@ export function HierarchySidebar({
   const deleteTopic = useDeleteTopic();
   const duplicateTopic = useDuplicateTopic();
   const reorderTopics = useReorderTopics();
+  const moveTopic = useMoveTopic();
+  const moveUnit = useMoveUnit();
 
   const [activeLayer, setActiveLayer] = useState<'subjects' | 'units' | 'topics'>(
     unitId ? 'topics' : subjectId ? 'units' : 'subjects',
@@ -223,6 +228,47 @@ export function HierarchySidebar({
               if (unitId === id) navigate(`/s/${subjectId}`);
             }}
             onReorder={(ids) => reorderUnits.mutate(ids)}
+            extraMenuItems={
+              isViewingShared
+                ? undefined
+                : (item, closeMenu) => (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          closeMenu();
+                          const res = await moveUnit.mutateAsync({
+                            id: item.id,
+                            promoteToSubject: true,
+                          });
+                          if (res.createdSubject) {
+                            navigate(`/s/${res.createdSubject.id}/u/${res.unit.id}`);
+                          }
+                        }}
+                        className="flex w-full items-center gap-2 px-2.5 py-1.5 hover:bg-black/5 text-left"
+                      >
+                        <ArrowUpRight className="h-3.5 w-3.5" /> Promote to Subject
+                      </button>
+                      {activeSubjects
+                        .filter((s) => s.id !== subjectId)
+                        .map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={async () => {
+                              closeMenu();
+                              await moveUnit.mutateAsync({ id: item.id, targetSubjectId: s.id });
+                              navigate(`/s/${s.id}/u/${item.id}`);
+                            }}
+                            className="flex w-full items-center gap-2 px-2.5 py-1.5 hover:bg-black/5 text-left truncate"
+                          >
+                            <FolderInput className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">Move → {s.name}</span>
+                          </button>
+                        ))}
+                    </>
+                  )
+            }
             emptyText={isViewingShared ? 'No shared units' : 'Add a unit'}
           />
         )}
@@ -251,6 +297,9 @@ export function HierarchySidebar({
                 navigate(`/s/${subjectId}/u/${unitId}/t/${id}`);
               }
             }}
+            onHoverItem={(id) => {
+              void prefetchTopicPage(id, isViewingShared);
+            }}
             onCreate={async (name, type) => {
               const res = await createTopic.mutateAsync({
                 unitId,
@@ -269,6 +318,47 @@ export function HierarchySidebar({
             onDuplicate={(id) => duplicateTopic.mutate(id)}
             onTogglePin={(id, pinned) => updateTopic.mutate({ id, pinned })}
             onReorder={(ids) => reorderTopics.mutate(ids)}
+            extraMenuItems={
+              isViewingShared
+                ? undefined
+                : (item, closeMenu) => (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          closeMenu();
+                          const res = await moveTopic.mutateAsync({
+                            id: item.id,
+                            promoteToUnit: true,
+                          });
+                          if (res.createdUnit) {
+                            navigate(`/s/${subjectId}/u/${res.createdUnit.id}/t/${res.topic.id}`);
+                          }
+                        }}
+                        className="flex w-full items-center gap-2 px-2.5 py-1.5 hover:bg-black/5 text-left"
+                      >
+                        <ArrowUpRight className="h-3.5 w-3.5" /> Promote to Unit
+                      </button>
+                      {unitsForSubject
+                        .filter((u) => u.id !== unitId)
+                        .map((u) => (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={async () => {
+                              closeMenu();
+                              await moveTopic.mutateAsync({ id: item.id, targetUnitId: u.id });
+                              navigate(`/s/${subjectId}/u/${u.id}/t/${item.id}`);
+                            }}
+                            className="flex w-full items-center gap-2 px-2.5 py-1.5 hover:bg-black/5 text-left truncate"
+                          >
+                            <FolderInput className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">Move → {u.name}</span>
+                          </button>
+                        ))}
+                    </>
+                  )
+            }
             emptyText="Add a topic"
           />
         )}

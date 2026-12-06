@@ -18,6 +18,7 @@ interface PageState {
   future: PageDoc[];
 
   loadPage: (topicId: string, doc: PageDoc, version: number, readOnly: boolean) => void;
+  hydrateFromCache: (topicId: string) => boolean;
   setActiveBlockId: (id: string | null) => void;
   setActiveInk: (ink: InkColor) => void;
   setPaper: (paper: PaperStyle) => void;
@@ -27,6 +28,7 @@ interface PageState {
   updateBlockContent: (id: string, content: Record<string, unknown>) => void;
   updateBlockColor: (id: string, color: string) => void;
   toggleBlockCollapse: (id: string) => void;
+  toggleBlockStar: (id: string) => void;
   duplicateBlock: (id: string) => string | null;
   deleteBlock: (id: string) => void;
   reorderBlocks: (activeId: string, overId: string) => void;
@@ -53,6 +55,38 @@ function pushHistory(state: PageState) {
   state.future = [];
 }
 
+interface CachedPageEntry {
+  doc: PageDoc;
+  version: number;
+  readOnly: boolean;
+  activeBlockId: string | null;
+}
+
+const pageCache = new Map<string, CachedPageEntry>();
+
+export function setCachedPage(
+  topicId: string,
+  doc: PageDoc,
+  version: number,
+  readOnly: boolean,
+  activeBlockId?: string | null,
+) {
+  pageCache.set(topicId, {
+    doc: JSON.parse(JSON.stringify(doc)) as PageDoc,
+    version,
+    readOnly,
+    activeBlockId: activeBlockId ?? doc.blocks[0]?.id ?? null,
+  });
+}
+
+export function getCachedPage(topicId: string): CachedPageEntry | undefined {
+  return pageCache.get(topicId);
+}
+
+export function invalidateCachedPage(topicId: string) {
+  pageCache.delete(topicId);
+}
+
 export const usePageStore = create<PageState>()(
   immer((set, get) => ({
     topicId: null,
@@ -67,6 +101,10 @@ export const usePageStore = create<PageState>()(
 
     loadPage: (topicId, doc, version, readOnly) =>
       set((state) => {
+        if (state.topicId && state.doc) {
+          setCachedPage(state.topicId, state.doc, state.version, state.readOnly, state.activeBlockId);
+        }
+        setCachedPage(topicId, doc, version, readOnly, doc.blocks[0]?.id ?? null);
         state.topicId = topicId;
         state.doc = doc;
         state.version = version;
@@ -77,6 +115,26 @@ export const usePageStore = create<PageState>()(
         state.past = [];
         state.future = [];
       }),
+
+    hydrateFromCache: (topicId) => {
+      const cached = pageCache.get(topicId);
+      if (!cached) return false;
+      set((state) => {
+        if (state.topicId && state.doc && state.topicId !== topicId) {
+          setCachedPage(state.topicId, state.doc, state.version, state.readOnly, state.activeBlockId);
+        }
+        state.topicId = topicId;
+        state.doc = JSON.parse(JSON.stringify(cached.doc)) as PageDoc;
+        state.version = cached.version;
+        state.readOnly = cached.readOnly;
+        state.saveStatus = 'saved';
+        state.activeInk = cached.doc.ink ?? 'black';
+        state.activeBlockId = cached.activeBlockId ?? cached.doc.blocks[0]?.id ?? null;
+        state.past = [];
+        state.future = [];
+      });
+      return true;
+    },
 
     setActiveBlockId: (id) =>
       set((state) => {
@@ -159,6 +217,15 @@ export const usePageStore = create<PageState>()(
         const block = state.doc.blocks.find((b) => b.id === id);
         if (!block) return;
         block.collapsed = !block.collapsed;
+        state.saveStatus = 'dirty';
+      }),
+
+    toggleBlockStar: (id) =>
+      set((state) => {
+        if (!state.doc || state.readOnly) return;
+        const block = state.doc.blocks.find((b) => b.id === id);
+        if (!block) return;
+        block.starred = !block.starred;
         state.saveStatus = 'dirty';
       }),
 
@@ -282,6 +349,9 @@ export const usePageStore = create<PageState>()(
         state.version = newVersion;
         if (state.saveStatus === 'saving') {
           state.saveStatus = 'saved';
+        }
+        if (state.topicId && state.doc) {
+          setCachedPage(state.topicId, state.doc, newVersion, state.readOnly, state.activeBlockId);
         }
       }),
   })),

@@ -17,7 +17,13 @@ import {
 } from 'lucide-react';
 import { useLogout, useMe } from '../features/auth/auth-api';
 import { HierarchySidebar } from '../features/hierarchy/HierarchySidebar';
-import { useSettings, useTree, useUpdateSettings } from '../features/hierarchy/hierarchy-api';
+import {
+  useCreateTopic,
+  useCreateUnit,
+  useSettings,
+  useTree,
+  useUpdateSettings,
+} from '../features/hierarchy/hierarchy-api';
 import { NotesPageView } from '../features/notes-page/NotesPageView';
 import { QAPanel } from '../features/qa-panel/QAPanel';
 import { PYQPageView } from '../features/pyq/PYQPageView';
@@ -49,7 +55,10 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
   const { data: sharedGroups = [] } = useSharedTree();
   const { data: settings } = useSettings();
   const updateSettings = useUpdateSettings();
+  const createUnit = useCreateUnit();
+  const createTopic = useCreateTopic();
   const logout = useLogout();
+  const [quickCreating, setQuickCreating] = useState(false);
 
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' ? window.innerWidth < 768 : false,
@@ -442,13 +451,75 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
             )
           ) : (
             <div className="h-full flex items-center justify-center p-8">
-              <div className="max-w-md text-center rounded-xl border border-[var(--border-soft)] bg-paper/90 p-7 shadow-[var(--shadow-paper)]">
-                <h2 className="ink-text text-3xl font-bold text-ink-blue mb-2">
-                  Pick or create a Topic
-                </h2>
-                <p className="font-ui text-sm text-neutral-600">
-                  Use the stacked index tabs on the left to add a Subject → Unit → Topic.
-                </p>
+              <div className="max-w-md text-center rounded-xl border border-[var(--border-soft)] bg-paper/90 p-7 shadow-[var(--shadow-paper)] space-y-4">
+                <div>
+                  <h2 className="ink-text text-3xl font-bold text-ink-blue mb-2">
+                    Pick or create a Topic
+                  </h2>
+                  <p className="font-ui text-sm text-neutral-600">
+                    Use the stacked index tabs on the left to add a Subject → Unit → Topic.
+                  </p>
+                </div>
+                {!isSharedRoute && (unitId || subjectId) && (
+                  <button
+                    type="button"
+                    disabled={quickCreating}
+                    onClick={async () => {
+                      if (quickCreating) return;
+                      setQuickCreating(true);
+                      try {
+                        if (unitId && subjectId) {
+                          const existing = tree?.topics.find((t) => t.unitId === unitId);
+                          if (existing) {
+                            navigate(`/s/${subjectId}/u/${unitId}/t/${existing.id}`);
+                            return;
+                          }
+                          const created = await createTopic.mutateAsync({
+                            unitId,
+                            name: 'General Notes',
+                            type: 'NOTES',
+                          });
+                          updateSettings.mutate({ lastTopicId: created.topic.id });
+                          navigate(`/s/${subjectId}/u/${unitId}/t/${created.topic.id}`);
+                        } else if (subjectId) {
+                          const existingTopic = tree?.topics.find((t) => t.subjectId === subjectId);
+                          if (existingTopic) {
+                            navigate(
+                              `/s/${subjectId}/u/${existingTopic.unitId}/t/${existingTopic.id}`,
+                            );
+                            return;
+                          }
+                          let targetUnitId = tree?.units.find((u) => u.subjectId === subjectId)?.id;
+                          if (!targetUnitId) {
+                            const createdUnit = await createUnit.mutateAsync({
+                              subjectId,
+                              name: 'General',
+                            });
+                            targetUnitId = createdUnit.unit.id;
+                          }
+                          const createdTopic = await createTopic.mutateAsync({
+                            unitId: targetUnitId,
+                            name: 'Notes',
+                            type: 'NOTES',
+                          });
+                          updateSettings.mutate({ lastTopicId: createdTopic.topic.id });
+                          navigate(
+                            `/s/${subjectId}/u/${targetUnitId}/t/${createdTopic.topic.id}`,
+                          );
+                        }
+                      } finally {
+                        setQuickCreating(false);
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--cover-bg)] px-4 py-2 font-ui text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60"
+                  >
+                    {quickCreating
+                      ? 'Opening notes...'
+                      : unitId
+                        ? 'Write Notes in this Unit'
+                        : 'Write Notes in this Subject'}
+                  </button>
+                )}
               </div>
             </div>
           )}
