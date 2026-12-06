@@ -2,7 +2,11 @@ const PREFIX = 'inkbook:';
 
 export function cloneSnapshot<T>(value: T): T {
   if (typeof structuredClone === 'function') {
-    return structuredClone(value);
+    try {
+      return structuredClone(value);
+    } catch {
+      // Immer Proxy drafts cannot be structuredClone'd directly
+    }
   }
   return JSON.parse(JSON.stringify(value)) as T;
 }
