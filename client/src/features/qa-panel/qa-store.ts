@@ -3,6 +3,7 @@ import { immer } from 'zustand/middleware/immer';
 import { arrayMove } from '@dnd-kit/sortable';
 import type { FloatingItem, QADoc, QAItem } from '../../types';
 import { newId } from '../../lib/ids';
+import { cloneSnapshot, PersistentTopicCache } from '../../lib/local-cache';
 import type { SaveStatus } from '../notes-page/page-store';
 
 interface QAState {
@@ -53,18 +54,18 @@ interface CachedQAEntry {
   readOnly: boolean;
 }
 
-const qaCache = new Map<string, CachedQAEntry>();
+const qaCache = new PersistentTopicCache<CachedQAEntry>('qa', 35);
 
 export function setCachedQA(topicId: string, doc: QADoc, version: number, readOnly: boolean) {
-  qaCache.set(topicId, {
-    doc: JSON.parse(JSON.stringify(doc)) as QADoc,
-    version,
-    readOnly,
-  });
+  qaCache.set(topicId, { doc, version, readOnly });
 }
 
 export function getCachedQA(topicId: string): CachedQAEntry | undefined {
-  return qaCache.get(topicId);
+  return qaCache.get(topicId)?.value;
+}
+
+export function isQACacheFresh(topicId: string): boolean {
+  return qaCache.isFresh(topicId, 60_000);
 }
 
 export const useQAStore = create<QAState>()(
@@ -92,14 +93,14 @@ export const useQAStore = create<QAState>()(
       }),
 
     hydrateFromCache: (topicId) => {
-      const cached = qaCache.get(topicId);
+      const cached = qaCache.get(topicId)?.value;
       if (!cached) return false;
       set((state) => {
         if (state.topicId && state.doc && state.topicId !== topicId) {
           setCachedQA(state.topicId, state.doc, state.version, state.readOnly);
         }
         state.topicId = topicId;
-        state.doc = JSON.parse(JSON.stringify(cached.doc)) as QADoc;
+        state.doc = cloneSnapshot(cached.doc);
         state.version = cached.version;
         state.readOnly = cached.readOnly;
         state.saveStatus = 'saved';

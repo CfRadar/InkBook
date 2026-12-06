@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../../lib/api';
+import { getLocalJson, setLocalJson } from '../../lib/local-cache';
 import type { SubjectItem, TopicItem, TopicType, TreeData, UnitItem, UserSettings } from '../../types';
 
 export const TREE_KEY = ['tree'] as const;
@@ -8,7 +9,13 @@ export const SETTINGS_KEY = ['settings'] as const;
 export function useTree() {
   return useQuery({
     queryKey: TREE_KEY,
-    queryFn: () => apiFetch<TreeData>('/tree'),
+    queryFn: async () => {
+      const data = await apiFetch<TreeData>('/tree');
+      setLocalJson('tree', data);
+      return data;
+    },
+    initialData: () => getLocalJson<TreeData>('tree'),
+    initialDataUpdatedAt: () => (getLocalJson<TreeData>('tree') ? Date.now() - 10_000 : 0),
   });
 }
 
@@ -17,8 +24,11 @@ export function useSettings() {
     queryKey: SETTINGS_KEY,
     queryFn: async () => {
       const data = await apiFetch<{ settings: UserSettings }>('/settings');
+      setLocalJson('settings', data.settings);
       return data.settings;
     },
+    initialData: () => getLocalJson<UserSettings>('settings'),
+    initialDataUpdatedAt: () => (getLocalJson<UserSettings>('settings') ? Date.now() - 10_000 : 0),
   });
 }
 
@@ -42,6 +52,7 @@ export function useUpdateSettings() {
       if (ctx?.prev) qc.setQueryData(SETTINGS_KEY, ctx.prev);
     },
     onSuccess: (data) => {
+      setLocalJson('settings', data.settings);
       qc.setQueryData(SETTINGS_KEY, data.settings);
     },
   });

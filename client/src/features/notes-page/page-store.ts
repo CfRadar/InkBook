@@ -3,6 +3,7 @@ import { immer } from 'zustand/middleware/immer';
 import { arrayMove } from '@dnd-kit/sortable';
 import type { Block, FloatingItem, InkColor, PageDoc, PaperStyle } from '../../types';
 import { newId } from '../../lib/ids';
+import { cloneSnapshot, PersistentTopicCache } from '../../lib/local-cache';
 
 export type SaveStatus = 'saved' | 'saving' | 'dirty' | 'conflict' | 'error';
 
@@ -62,7 +63,7 @@ interface CachedPageEntry {
   activeBlockId: string | null;
 }
 
-const pageCache = new Map<string, CachedPageEntry>();
+const pageCache = new PersistentTopicCache<CachedPageEntry>('page', 35);
 
 export function setCachedPage(
   topicId: string,
@@ -72,7 +73,7 @@ export function setCachedPage(
   activeBlockId?: string | null,
 ) {
   pageCache.set(topicId, {
-    doc: JSON.parse(JSON.stringify(doc)) as PageDoc,
+    doc,
     version,
     readOnly,
     activeBlockId: activeBlockId ?? doc.blocks[0]?.id ?? null,
@@ -80,7 +81,11 @@ export function setCachedPage(
 }
 
 export function getCachedPage(topicId: string): CachedPageEntry | undefined {
-  return pageCache.get(topicId);
+  return pageCache.get(topicId)?.value;
+}
+
+export function isPageCacheFresh(topicId: string): boolean {
+  return pageCache.isFresh(topicId, 60_000);
 }
 
 export function invalidateCachedPage(topicId: string) {
@@ -117,14 +122,14 @@ export const usePageStore = create<PageState>()(
       }),
 
     hydrateFromCache: (topicId) => {
-      const cached = pageCache.get(topicId);
+      const cached = pageCache.get(topicId)?.value;
       if (!cached) return false;
       set((state) => {
         if (state.topicId && state.doc && state.topicId !== topicId) {
           setCachedPage(state.topicId, state.doc, state.version, state.readOnly, state.activeBlockId);
         }
         state.topicId = topicId;
-        state.doc = JSON.parse(JSON.stringify(cached.doc)) as PageDoc;
+        state.doc = cloneSnapshot(cached.doc);
         state.version = cached.version;
         state.readOnly = cached.readOnly;
         state.saveStatus = 'saved';

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../../lib/api';
+import { clearAllLocalCache } from '../../lib/local-cache';
 import type { User } from '../../types';
 
 interface AuthResponse {
@@ -61,6 +62,7 @@ export function useLogout() {
         method: 'POST',
       }),
     onSuccess: () => {
+      clearAllLocalCache();
       qc.clear();
     },
   });

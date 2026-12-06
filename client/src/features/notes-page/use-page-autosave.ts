@@ -3,6 +3,7 @@ import { ApiError, apiFetch } from '../../lib/api';
 import type { PageResponse } from '../../types';
 import {
   getCachedPage,
+  isPageCacheFresh,
   setCachedPage,
   usePageStore,
 } from './page-store';
@@ -39,17 +40,46 @@ export function usePageAutosave(topicId: string | undefined, isSharedRoute = fal
 
   const fetchAndLoad = useCallback(async () => {
     if (!topicId) return;
+    const prevState = usePageStore.getState();
+    if (
+      prevState.topicId &&
+      prevState.topicId !== topicId &&
+      prevState.doc &&
+      !prevState.readOnly &&
+      prevState.saveStatus === 'dirty'
+    ) {
+      setCachedPage(
+        prevState.topicId,
+        prevState.doc,
+        prevState.version,
+        prevState.readOnly,
+        prevState.activeBlockId,
+      );
+      void apiFetch<PageResponse>(`/topics/${prevState.topicId}/page`, {
+        method: 'PUT',
+        keepalive: true,
+        body: JSON.stringify({
+          content: prevState.doc,
+          baseVersion: prevState.version,
+        }),
+      }).catch(() => {});
+    }
+
     const hadCache = hydrateFromCache(topicId);
+    if (hadCache && isPageCacheFresh(topicId)) {
+      return;
+    }
+
     const cachedVersion = hadCache ? getCachedPage(topicId)?.version : undefined;
     const endpoint = isSharedRoute ? `/shared/topics/${topicId}/page` : `/topics/${topicId}/page`;
     const res = await apiFetch<PageResponse>(endpoint);
     const current = usePageStore.getState();
-    // If we already rendered from cache and server version hasn't changed (or user is typing), keep instant state
     if (
       hadCache &&
       cachedVersion === res.page.version &&
       current.topicId === topicId
     ) {
+      setCachedPage(topicId, res.page.content, res.page.version, res.page.readOnly, current.activeBlockId);
       return;
     }
     if (current.topicId === topicId && current.saveStatus === 'dirty') {
