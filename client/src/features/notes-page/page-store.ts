@@ -278,6 +278,9 @@ export const usePageStore = create<PageState>()(
           pushHistory(state);
           state.doc.blocks = arrayMove(state.doc.blocks, oldIdx, newIdx);
           state.saveStatus = 'dirty';
+          if (state.topicId) {
+            setCachedPage(state.topicId, state.doc, state.version, state.readOnly, state.activeBlockId);
+          }
         }
       }),
 

@@ -15,7 +15,7 @@ export function useTree() {
       return data;
     },
     initialData: () => getLocalJson<TreeData>('tree'),
-    initialDataUpdatedAt: () => (getLocalJson<TreeData>('tree') ? Date.now() - 10_000 : 0),
+    initialDataUpdatedAt: 0,
   });
 }
 
@@ -28,7 +28,7 @@ export function useSettings() {
       return data.settings;
     },
     initialData: () => getLocalJson<UserSettings>('settings'),
-    initialDataUpdatedAt: () => (getLocalJson<UserSettings>('settings') ? Date.now() - 10_000 : 0),
+    initialDataUpdatedAt: 0,
   });
 }
 
@@ -178,12 +178,17 @@ export function useReorderSubjects() {
             return item ? { ...item, order: idx } : null;
           })
           .filter((x): x is SubjectItem => x !== null);
-        qc.setQueryData<TreeData>(TREE_KEY, { ...prev, subjects: reordered });
+        const next = { ...prev, subjects: reordered };
+        qc.setQueryData<TreeData>(TREE_KEY, next);
+        setLocalJson('tree', next);
       }
       return { prev };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
+      if (ctx?.prev) {
+        qc.setQueryData(TREE_KEY, ctx.prev);
+        setLocalJson('tree', ctx.prev);
+      }
     },
   });
 }
@@ -303,17 +308,22 @@ export function useReorderUnits() {
       const prev = qc.getQueryData<TreeData>(TREE_KEY);
       if (prev) {
         const orderMap = new Map(ids.map((id, idx) => [id, idx]));
-        qc.setQueryData<TreeData>(TREE_KEY, {
+        const next = {
           ...prev,
           units: prev.units
             .map((u) => (orderMap.has(u.id) ? { ...u, order: orderMap.get(u.id)! } : u))
             .sort((a, b) => a.order - b.order),
-        });
+        };
+        qc.setQueryData<TreeData>(TREE_KEY, next);
+        setLocalJson('tree', next);
       }
       return { prev };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
+      if (ctx?.prev) {
+        qc.setQueryData(TREE_KEY, ctx.prev);
+        setLocalJson('tree', ctx.prev);
+      }
     },
   });
 }
@@ -496,17 +506,22 @@ export function useReorderTopics() {
       const prev = qc.getQueryData<TreeData>(TREE_KEY);
       if (prev) {
         const orderMap = new Map(ids.map((id, idx) => [id, idx]));
-        qc.setQueryData<TreeData>(TREE_KEY, {
+        const next = {
           ...prev,
           topics: prev.topics
             .map((t) => (orderMap.has(t.id) ? { ...t, order: orderMap.get(t.id)! } : t))
             .sort((a, b) => a.order - b.order),
-        });
+        };
+        qc.setQueryData<TreeData>(TREE_KEY, next);
+        setLocalJson('tree', next);
       }
       return { prev };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.prev) qc.setQueryData(TREE_KEY, ctx.prev);
+      if (ctx?.prev) {
+        qc.setQueryData(TREE_KEY, ctx.prev);
+        setLocalJson('tree', ctx.prev);
+      }
     },
   });
 }
