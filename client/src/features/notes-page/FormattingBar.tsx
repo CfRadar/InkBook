@@ -55,10 +55,10 @@ export function FormattingBar({ editor }: FormattingBarProps) {
     if (!editor) return;
     const onUpdate = () => setSelectionTick((t) => t + 1);
     editor.on('selectionUpdate', onUpdate);
-    editor.on('transaction', onUpdate);
+    editor.on('focus', onUpdate);
     return () => {
       editor.off('selectionUpdate', onUpdate);
-      editor.off('transaction', onUpdate);
+      editor.off('focus', onUpdate);
     };
   }, [editor]);
 

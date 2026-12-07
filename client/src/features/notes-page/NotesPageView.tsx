@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent as ReactDragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent as ReactDragEvent } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -78,6 +78,15 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
   const [autoFocusBlockId, setAutoFocusBlockId] = useState<string | null>(null);
   const setActiveEditor = useUIStore((s) => s.setActiveEditor);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleBlockFocus = useCallback(
+    (id: string, ed?: import('@tiptap/react').Editor) => {
+      setActiveBlockId(id);
+      setAutoFocusBlockId((prev) => (prev === id ? null : prev));
+      if (ed) setActiveEditor(ed);
+    },
+    [setActiveBlockId, setActiveEditor],
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -489,17 +498,13 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
                     autoFocus={autoFocusBlockId === block.id}
                     activeInk={activeInk}
                     readOnly={readOnly}
-                    onFocus={(ed) => {
-                      setActiveBlockId(block.id);
-                      if (autoFocusBlockId === block.id) setAutoFocusBlockId(null);
-                      if (ed) setActiveEditor(ed);
-                    }}
-                    onChangeContent={(content) => updateBlockContent(block.id, content)}
-                    onChangeColor={(color) => updateBlockColor(block.id, color)}
-                    onToggleCollapse={() => toggleBlockCollapse(block.id)}
-                    onToggleStar={() => toggleBlockStar(block.id)}
-                    onDuplicate={() => duplicateBlock(block.id)}
-                    onDelete={() => deleteBlock(block.id)}
+                    onFocus={handleBlockFocus}
+                    onChangeContent={updateBlockContent}
+                    onChangeColor={updateBlockColor}
+                    onToggleCollapse={toggleBlockCollapse}
+                    onToggleStar={toggleBlockStar}
+                    onDuplicate={duplicateBlock}
+                    onDelete={deleteBlock}
                   />
                 ))}
             </SortableContext>

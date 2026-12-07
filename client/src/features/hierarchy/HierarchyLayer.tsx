@@ -1,4 +1,5 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DndContext,
   PointerSensor,
@@ -73,6 +74,39 @@ function SortableTabRow({
   const [draftName, setDraftName] = useState(item.name);
   const [menuOpen, setMenuOpen] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const updatePos = () => {
+      if (!menuBtnRef.current) return;
+      const rect = menuBtnRef.current.getBoundingClientRect();
+      setMenuPos({
+        top: Math.min(rect.bottom + 4, window.innerHeight - 240),
+        left: Math.max(8, Math.min(rect.right - 168, window.innerWidth - 180)),
+      });
+    };
+    updatePos();
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!menuBtnRef.current?.contains(target) && !menuRef.current?.contains(target)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown as unknown as EventListener);
+    window.addEventListener('scroll', updatePos, true);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown as unknown as EventListener);
+      window.removeEventListener('scroll', updatePos, true);
+    };
+  }, [menuOpen]);
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -161,94 +195,106 @@ function SortableTabRow({
       {!readOnly && !editing && (
         <div className="relative shrink-0">
           <button
+            ref={menuBtnRef}
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               setMenuOpen((v) => !v);
               setColorOpen(false);
             }}
-            className="opacity-0 group-hover:opacity-80 hover:!opacity-100 rounded p-0.5 hover:bg-black/10"
+            className={`rounded p-0.5 hover:bg-black/10 transition-opacity ${
+              menuOpen ? 'opacity-100 bg-black/10' : 'opacity-0 group-hover:opacity-80 hover:!opacity-100'
+            }`}
             aria-label="Item actions"
           >
             <MoreVertical className="h-3.5 w-3.5" />
           </button>
 
-          {menuOpen && (
-            <div
-              className="absolute right-0 top-6 z-40 w-36 rounded-lg border border-[var(--border-soft)] bg-[#fffdf8] py-1 shadow-lg font-ui text-xs"
-              onClick={(e) => e.stopPropagation()}
-              onMouseLeave={() => setMenuOpen(false)}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setDraftName(item.name);
-                  setEditing(true);
-                }}
-                className="flex w-full items-center gap-2 px-2.5 py-1.5 hover:bg-black/5 text-left"
+          {menuOpen &&
+            createPortal(
+              <div
+                ref={menuRef}
+                style={{ top: menuPos.top, left: menuPos.left }}
+                className="fixed z-[80] w-44 rounded-lg border border-[var(--border-soft)] bg-[#fffdf8] py-1 shadow-xl font-ui text-xs"
+                onClick={(e) => e.stopPropagation()}
               >
-                <Pencil className="h-3.5 w-3.5" /> Rename
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setColorOpen(true);
-                }}
-                className="flex w-full items-center gap-2 px-2.5 py-1.5 hover:bg-black/5 text-left"
-              >
-                <Palette className="h-3.5 w-3.5" /> Colour
-              </button>
-              {onTogglePin && (
                 <button
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
-                    onTogglePin();
+                    setDraftName(item.name);
+                    setEditing(true);
                   }}
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 hover:bg-black/5 text-left"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 hover:bg-black/5 text-left"
                 >
-                  <Pin className="h-3.5 w-3.5" /> {item.pinned ? 'Unpin' : 'Pin'}
+                  <Pencil className="h-3.5 w-3.5" /> Rename
                 </button>
-              )}
-              {onDuplicate && (
                 <button
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
-                    onDuplicate();
+                    setColorOpen(true);
                   }}
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 hover:bg-black/5 text-left"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 hover:bg-black/5 text-left"
                 >
-                  <Copy className="h-3.5 w-3.5" /> Duplicate
+                  <Palette className="h-3.5 w-3.5" /> Colour
                 </button>
-              )}
-              {extraMenuItems?.(() => setMenuOpen(false))}
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  if (window.confirm(`Delete "${item.name}"?`)) {
-                    onDelete();
-                  }
-                }}
-                className="flex w-full items-center gap-2 px-2.5 py-1.5 hover:bg-red-50 text-red-700 text-left"
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </button>
-            </div>
-          )}
+                {onTogglePin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onTogglePin();
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 hover:bg-black/5 text-left"
+                  >
+                    <Pin className="h-3.5 w-3.5" /> {item.pinned ? 'Unpin' : 'Pin'}
+                  </button>
+                )}
+                {onDuplicate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onDuplicate();
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 hover:bg-black/5 text-left"
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Duplicate
+                  </button>
+                )}
+                {extraMenuItems?.(() => setMenuOpen(false))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    if (window.confirm(`Delete "${item.name}"?`)) {
+                      onDelete();
+                    }
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 hover:bg-red-50 text-red-700 text-left"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                </button>
+              </div>,
+              document.body,
+            )}
 
-          {colorOpen && (
-            <div className="absolute right-0 top-6 z-50">
-              <ColorPopover
-                value={item.color}
-                onChange={onColorChange}
-                onClose={() => setColorOpen(false)}
-              />
-            </div>
-          )}
+          {colorOpen &&
+            createPortal(
+              <div
+                style={{ top: menuPos.top, left: menuPos.left }}
+                className="fixed z-[85]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <ColorPopover
+                  value={item.color}
+                  onChange={onColorChange}
+                  onClose={() => setColorOpen(false)}
+                />
+              </div>,
+              document.body,
+            )}
         </div>
       )}
     </div>

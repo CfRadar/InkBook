@@ -14,13 +14,13 @@ interface BlockCardProps {
   autoFocus?: boolean;
   activeInk: InkColor;
   readOnly: boolean;
-  onFocus: (editor?: Editor) => void;
-  onChangeContent: (content: Record<string, unknown>) => void;
-  onChangeColor: (color: string) => void;
-  onToggleCollapse: () => void;
-  onToggleStar: () => void;
-  onDuplicate: () => void;
-  onDelete: () => void;
+  onFocus: (id: string, editor?: Editor) => void;
+  onChangeContent: (id: string, content: Record<string, unknown>) => void;
+  onChangeColor: (id: string, color: string) => void;
+  onToggleCollapse: (id: string) => void;
+  onToggleStar: (id: string) => void;
+  onDuplicate: (id: string) => void;
+  onDelete: (id: string) => void;
 }
 
 function extractFirstLine(node: unknown): string {
@@ -110,7 +110,7 @@ export const BlockCard = memo(function BlockCard({
       style={style}
       onClick={(e) => {
         e.stopPropagation();
-        onFocus();
+        onFocus(block.id);
       }}
       className={`group relative w-full rounded-xl px-4 py-2.5 shadow-[0_1px_4px_rgba(0,0,0,0.06)] border transition-all duration-200 ease-out hover:shadow-[0_4px_14px_rgba(45,34,24,0.09)] ${
         isActive
@@ -153,7 +153,7 @@ export const BlockCard = memo(function BlockCard({
               <div className="absolute left-0 top-5 z-50">
                 <ColorPopover
                   value={block.color}
-                  onChange={onChangeColor}
+                  onChange={(c) => onChangeColor(block.id, c)}
                   onClose={() => setColorOpen(false)}
                 />
               </div>
@@ -164,7 +164,7 @@ export const BlockCard = memo(function BlockCard({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onToggleCollapse();
+              onToggleCollapse(block.id);
             }}
             className="opacity-50 group-hover:opacity-90 rounded p-0.5 text-neutral-700 hover:bg-black/10"
             aria-label={block.collapsed ? 'Expand block' : 'Collapse block'}
@@ -229,7 +229,7 @@ export const BlockCard = memo(function BlockCard({
               disabled={readOnly}
               onClick={(e) => {
                 e.stopPropagation();
-                onToggleStar();
+                onToggleStar(block.id);
               }}
               title={block.starred ? 'Unstar important block' : 'Star as important'}
               aria-label={block.starred ? 'Unstar important block' : 'Star as important'}
@@ -245,7 +245,7 @@ export const BlockCard = memo(function BlockCard({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onDuplicate();
+                onDuplicate(block.id);
               }}
               title="Duplicate block (Ctrl+D)"
               aria-label="Duplicate block"
@@ -257,7 +257,7 @@ export const BlockCard = memo(function BlockCard({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onDelete();
+                onDelete(block.id);
               }}
               title="Delete block"
               aria-label="Delete block"
@@ -278,9 +278,9 @@ export const BlockCard = memo(function BlockCard({
           editable={!readOnly}
           onFocus={(ed) => {
             editorRef.current = ed;
-            onFocus(ed);
+            onFocus(block.id, ed);
           }}
-          onChange={onChangeContent}
+          onChange={(json) => onChangeContent(block.id, json)}
           onEditorReady={(ed) => {
             editorRef.current = ed;
             if (ed && autoFocusRef.current && !readOnly) {

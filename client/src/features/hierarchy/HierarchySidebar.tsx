@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, FolderInput, Users } from 'lucide-react';
 import { useSharedTree } from '../sharing/sharing-api';
 import { prefetchTopicPage } from '../notes-page/use-page-autosave';
+import { prefetchTopicQA } from '../qa-panel/use-qa-autosave';
 import { HierarchyLayer } from './HierarchyLayer';
 import {
   useCreateSubject,
@@ -299,6 +300,7 @@ export function HierarchySidebar({
             }}
             onHoverItem={(id) => {
               void prefetchTopicPage(id, isViewingShared);
+              void prefetchTopicQA(id, isViewingShared);
             }}
             onCreate={async (name, type) => {
               const res = await createTopic.mutateAsync({

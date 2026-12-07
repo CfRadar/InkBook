@@ -3,6 +3,22 @@ import { ApiError, apiFetch } from '../../lib/api';
 import type { QAResponse } from '../../types';
 import { getCachedQA, isQACacheFresh, setCachedQA, useQAStore } from './qa-store';
 
+const inflightQAPrefetch = new Set<string>();
+
+export async function prefetchTopicQA(topicId: string, isSharedRoute = false) {
+  if (!topicId || getCachedQA(topicId) || inflightQAPrefetch.has(topicId)) return;
+  inflightQAPrefetch.add(topicId);
+  try {
+    const endpoint = isSharedRoute ? `/shared/topics/${topicId}/qa` : `/topics/${topicId}/qa`;
+    const res = await apiFetch<QAResponse>(endpoint);
+    setCachedQA(topicId, res.qa.content, res.qa.version, res.qa.readOnly);
+  } catch {
+    // Ignore hover prefetch errors
+  } finally {
+    inflightQAPrefetch.delete(topicId);
+  }
+}
+
 export function useQAAutosave(topicId: string | undefined, isSharedRoute = false) {
   const doc = useQAStore((s) => s.doc);
   const version = useQAStore((s) => s.version);
