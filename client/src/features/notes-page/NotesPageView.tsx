@@ -53,6 +53,7 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
 
   const setActiveBlockId = usePageStore((s) => s.setActiveBlockId);
   const setActiveInk = usePageStore((s) => s.setActiveInk);
+  const setPaper = usePageStore((s) => s.setPaper);
   const setHeadingColor = usePageStore((s) => s.setHeadingColor);
   const addBlock = usePageStore((s) => s.addBlock);
   const updateBlockContent = usePageStore((s) => s.updateBlockContent);
@@ -76,8 +77,40 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
   const [snapToGrid, setSnapToGrid] = useState(false);
   const [starredOnly, setStarredOnly] = useState(false);
   const [autoFocusBlockId, setAutoFocusBlockId] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const setActiveEditor = useUIStore((s) => s.setActiveEditor);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const paletteRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!paletteOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (paletteRef.current && !paletteRef.current.contains(e.target as Node)) {
+        setPaletteOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPaletteOpen(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [paletteOpen]);
+
+  const createBlockAndFocus = useCallback(
+    (color: string, afterId?: string | null) => {
+      const id = addBlock(color, afterId);
+      if (starredOnly) {
+        toggleBlockStar(id);
+      }
+      setAutoFocusBlockId(id);
+      return id;
+    },
+    [addBlock, starredOnly, toggleBlockStar],
+  );
 
   const handleBlockFocus = useCallback(
     (id: string, ed?: import('@tiptap/react').Editor) => {
@@ -98,8 +131,7 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
       if (readOnly) return;
       if (e.ctrlKey && e.key === 'Enter') {
         e.preventDefault();
-        const id = addBlock(defaultBlockColor, activeBlockId);
-        setAutoFocusBlockId(id);
+        createBlockAndFocus(defaultBlockColor, activeBlockId);
       } else if (e.altKey && e.key === '1') {
         e.preventDefault();
         setActiveInk('black');
@@ -132,7 +164,7 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [readOnly, activeBlockId, defaultBlockColor, addBlock, setActiveInk, duplicateBlock, undo, redo]);
+  }, [readOnly, activeBlockId, defaultBlockColor, createBlockAndFocus, setActiveInk, duplicateBlock, undo, redo]);
 
   if (!doc || storeTopicId !== topicId) {
     return (
@@ -151,22 +183,27 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
 
   const handleImageFiles = async (files: FileList | File[]) => {
     if (readOnly) return;
+    setUploadError(null);
     const maxZ = doc.floating.reduce((m, f) => Math.max(m, f.z), 1);
     let offset = 0;
     for (const file of Array.from(files)) {
       if (!file.type.startsWith('image/')) continue;
-      const uploaded = await uploadImageFile(file);
-      addFloatingItem({
-        id: newId('img'),
-        type: 'image',
-        src: uploaded.url,
-        x: 120 + offset * 24,
-        y: 120 + offset * 24,
-        w: 280,
-        h: 200,
-        z: maxZ + 1 + offset,
-      });
-      offset += 1;
+      try {
+        const uploaded = await uploadImageFile(file);
+        addFloatingItem({
+          id: newId('img'),
+          type: 'image',
+          src: uploaded.url,
+          x: 120 + offset * 24,
+          y: 120 + offset * 24,
+          w: 280,
+          h: 200,
+          z: maxZ + 1 + offset,
+        });
+        offset += 1;
+      } catch (err) {
+        setUploadError(err instanceof Error ? err.message : 'Image upload failed');
+      }
     }
   };
 
@@ -208,19 +245,20 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
 
   const minFloatingBottom = doc.floating.reduce((m, f) => Math.max(m, f.y + f.h + 120), 0);
 
+  const paperClass = `paper-${doc.paper ?? 'plain'}`;
+
   return (
-    <div className="min-h-full flex flex-col paper-plain">
+    <div className={`min-h-full flex flex-col ${paperClass}`}>
       {/* Sticky Toolbar */}
       <div className="sticky top-0 z-30 border-b border-[var(--border-soft)] bg-[#fbf8f1]/95 backdrop-blur-sm px-4 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
           {!readOnly && (
-            <div className="relative inline-flex items-center">
+            <div ref={paletteRef} className="relative inline-flex items-center">
               <button
                 type="button"
                 onClick={() => {
-                  const id = addBlock(defaultBlockColor, activeBlockId);
-                  setAutoFocusBlockId(id);
+                  createBlockAndFocus(defaultBlockColor, activeBlockId);
                   setPaletteOpen(false);
                 }}
                 title="Add new block (Ctrl+Enter)"
@@ -254,8 +292,7 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
                         title={swatch.name}
                         onClick={() => {
                           setDefaultBlockColor(swatch.hex);
-                          const id = addBlock(swatch.hex, activeBlockId);
-                          setAutoFocusBlockId(id);
+                          createBlockAndFocus(swatch.hex, activeBlockId);
                           setPaletteOpen(false);
                         }}
                         className="h-6 w-6 rounded-full border border-black/15 transition-transform hover:scale-110"
@@ -281,6 +318,23 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
             <Star className={`h-3.5 w-3.5 ${starredOnly ? 'fill-amber-400 text-amber-500' : ''}`} />
             <span className="hidden sm:inline">Starred</span>
           </button>
+
+          {!readOnly && (
+            <select
+              value={doc.paper ?? 'plain'}
+              onChange={(e) =>
+                setPaper(e.target.value as 'plain' | 'ruled' | 'grid' | 'dotted')
+              }
+              title="Paper style"
+              aria-label="Paper style"
+              className="rounded-md border border-[var(--border-soft)] bg-white px-2 py-1 font-ui text-xs text-neutral-700"
+            >
+              <option value="plain">Plain</option>
+              <option value="ruled">Ruled</option>
+              <option value="grid">Grid</option>
+              <option value="dotted">Dotted</option>
+            </select>
+          )}
 
           {/* Ink Toggle (Black, Blue, Red, Green) */}
           {!readOnly && (
@@ -451,6 +505,18 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
         />
 
         {/* Page Title */}
+        {uploadError && (
+          <div className="mb-3 flex items-center justify-between rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 font-ui text-xs text-red-800">
+            <span>{uploadError}</span>
+            <button
+              type="button"
+              onClick={() => setUploadError(null)}
+              className="ml-3 font-semibold hover:underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         <div className="w-full mb-5 flex items-center gap-2.5 border-b border-[var(--paper-line)] pb-1">
           <h1
             className="ink-text text-3xl sm:text-4xl font-bold"
@@ -523,8 +589,7 @@ export function NotesPageView({ topicId, topicName, isSharedRoute = false }: Not
                   setActiveBlockId(last.id);
                   setAutoFocusBlockId(last.id);
                 } else {
-                  const id = addBlock(defaultBlockColor, last?.id);
-                  setAutoFocusBlockId(id);
+                  createBlockAndFocus(defaultBlockColor, last?.id);
                 }
               }}
               className="min-h-[120px] pt-4 cursor-text"

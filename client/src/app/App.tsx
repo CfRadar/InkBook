@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { setLocalJson } from '../lib/local-cache';
 import { AuthPage } from '../features/auth/AuthPage';
 import { ProtectedRoute } from '../features/auth/ProtectedRoute';
 import { NotebookShell } from './NotebookShell';
@@ -13,6 +14,18 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+if (typeof window !== 'undefined') {
+  queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    const key = event.query.queryKey[0];
+    if (key === 'tree' && event.query.state.data) {
+      setLocalJson('tree', event.query.state.data);
+    } else if (key === 'settings' && event.query.state.data) {
+      setLocalJson('settings', event.query.state.data);
+    }
+  });
+}
 
 export function App() {
   return (

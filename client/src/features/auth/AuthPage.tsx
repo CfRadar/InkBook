@@ -65,7 +65,7 @@ export function AuthPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [cursor, setCursor] = useState({ x: 0, y: 0, px: 50, py: 50 });
+  const rootRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
 
   const handleMouseMove = useCallback((e: MouseEvent<HTMLDivElement>) => {
@@ -77,13 +77,23 @@ export function AuthPage() {
 
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = requestAnimationFrame(() => {
-      setCursor({ x, y, px, py });
+      const el = rootRef.current;
+      if (!el) return;
+      el.style.setProperty('--mx', x.toFixed(4));
+      el.style.setProperty('--my', y.toFixed(4));
+      el.style.setProperty('--px', `${px.toFixed(2)}%`);
+      el.style.setProperty('--py', `${py.toFixed(2)}%`);
     });
   }, []);
 
   const handleMouseLeave = useCallback(() => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    setCursor({ x: 0, y: 0, px: 50, py: 50 });
+    const el = rootRef.current;
+    if (!el) return;
+    el.style.setProperty('--mx', '0');
+    el.style.setProperty('--my', '0');
+    el.style.setProperty('--px', '50%');
+    el.style.setProperty('--py', '50%');
   }, []);
 
   if (!isLoading && user) {
@@ -109,8 +119,17 @@ export function AuthPage() {
 
   return (
     <div
+      ref={rootRef}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
+      style={
+        {
+          '--mx': '0',
+          '--my': '0',
+          '--px': '50%',
+          '--py': '50%',
+        } as React.CSSProperties
+      }
       className="relative min-h-screen overflow-hidden bg-gradient-to-br from-[#f8f2e6] via-[#fbf8f1] to-[#efe4d0] flex items-center justify-center p-4 sm:p-8"
     >
       {/* Subtle ruled paper texture overlay */}
@@ -120,7 +139,8 @@ export function AuthPage() {
       <div
         aria-hidden="true"
         style={{
-          background: `radial-gradient(520px circle at ${cursor.px}% ${cursor.py}%, rgba(255, 243, 176, 0.34), transparent 70%)`,
+          background:
+            'radial-gradient(520px circle at var(--px, 50%) var(--py, 50%), rgba(255, 243, 176, 0.34), transparent 70%)',
         }}
         className="pointer-events-none absolute inset-0 transition-[background] duration-150"
       />
@@ -129,21 +149,21 @@ export function AuthPage() {
       <div
         aria-hidden="true"
         style={{
-          transform: `translate3d(${cursor.x * -24}px, ${cursor.y * -24}px, 0)`,
+          transform: 'translate3d(calc(var(--mx, 0) * -24px), calc(var(--my, 0) * -24px), 0)',
         }}
         className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-[#d6e6fa]/55 blur-3xl transition-transform duration-300 ease-out"
       />
       <div
         aria-hidden="true"
         style={{
-          transform: `translate3d(${cursor.x * 28}px, ${cursor.y * -18}px, 0)`,
+          transform: 'translate3d(calc(var(--mx, 0) * 28px), calc(var(--my, 0) * -18px), 0)',
         }}
         className="pointer-events-none absolute top-1/3 -right-24 h-96 w-96 rounded-full bg-[#f9d6d5]/50 blur-3xl transition-transform duration-300 ease-out"
       />
       <div
         aria-hidden="true"
         style={{
-          transform: `translate3d(${cursor.x * -18}px, ${cursor.y * 26}px, 0)`,
+          transform: 'translate3d(calc(var(--mx, 0) * -18px), calc(var(--my, 0) * 26px), 0)',
         }}
         className="pointer-events-none absolute -bottom-24 left-1/4 h-80 w-80 rounded-full bg-[#d4efd2]/45 blur-3xl transition-transform duration-300 ease-out"
       />
@@ -158,7 +178,7 @@ export function AuthPage() {
             left: note.left,
             right: note.right,
             bottom: note.bottom,
-            transform: `translate3d(${cursor.x * note.depth}px, ${cursor.y * note.depth}px, 0) rotate(${note.rotate})`,
+            transform: `translate3d(calc(var(--mx, 0) * ${note.depth}px), calc(var(--my, 0) * ${note.depth}px), 0) rotate(${note.rotate})`,
           }}
           className="pointer-events-none hidden md:block absolute transition-transform duration-300 ease-out"
         >
@@ -179,7 +199,8 @@ export function AuthPage() {
       {/* 3D Cursor-reactive Notebook Cover Wrapper */}
       <div
         style={{
-          transform: `perspective(1200px) rotateX(${-cursor.y * 3}deg) rotateY(${cursor.x * 3.5}deg)`,
+          transform:
+            'perspective(1200px) rotateX(calc(var(--my, 0) * -3deg)) rotateY(calc(var(--mx, 0) * 3.5deg))',
         }}
         className="relative w-full max-w-md transition-transform duration-300 ease-out animate-[inkPopIn_320ms_cubic-bezier(0.22,1,0.36,1)]"
       >
@@ -200,7 +221,7 @@ export function AuthPage() {
           aria-hidden="true"
           style={{
             clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%)',
-            transform: `translate3d(${cursor.x * 4}px, ${cursor.y * 3}px, 0)`,
+            transform: 'translate3d(calc(var(--mx, 0) * 4px), calc(var(--my, 0) * 3px), 0)',
           }}
           className="absolute -bottom-4 right-10 z-0 h-8 w-5 bg-[#9b2c2c] rounded-b-sm shadow-md transition-transform duration-300 ease-out"
         />

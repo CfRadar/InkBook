@@ -79,13 +79,52 @@ uploadsRouter.get('/:id', async (req: AuthRequest, res, next) => {
     }
 
     if (!doc.userId.equals(userId)) {
-      const hasShare = await Share.exists({
+      const shares = await Share.find({
         ownerId: doc.userId,
         sharedWithId: userId,
-      });
-      if (!hasShare) {
+        hidden: { $ne: true },
+      }).lean();
+      if (shares.length === 0) {
         throw new AppError(403, 'FORBIDDEN', 'You do not have access to this file');
       }
+      const hasAllShare = shares.some((s) => s.scopeType === 'ALL');
+      if (!hasAllShare) {
+        const { Topic } = await import('../models/topic.js');
+        const { getAllPageModels } = await import('../models/page.js');
+        const { getAllQAModels } = await import('../models/qa.js');
+        const subjectIds = shares.filter((s) => s.scopeType === 'SUBJECT' && s.scopeId).map((s) => s.scopeId!);
+        const unitIds = shares.filter((s) => s.scopeType === 'UNIT' && s.scopeId).map((s) => s.scopeId!);
+        const topicIds = shares.filter((s) => s.scopeType === 'TOPIC' && s.scopeId).map((s) => s.scopeId!);
+        const sharedTopics = await Topic.find({
+          userId: doc.userId,
+          deletedAt: null,
+          $or: [
+            ...(subjectIds.length ? [{ subjectId: { $in: subjectIds } }] : []),
+            ...(unitIds.length ? [{ unitId: { $in: unitIds } }] : []),
+            ...(topicIds.length ? [{ _id: { $in: topicIds } }] : []),
+          ],
+        })
+          .select('_id')
+          .lean();
+        const sharedTopicIds = sharedTopics.map((t) => t._id);
+        const needle = uploadId.toString();
+        const [pages, qas] = await Promise.all([
+          Promise.all(getAllPageModels().map((m) => m.find({ topicId: { $in: sharedTopicIds } }).select('content').lean())),
+          Promise.all(getAllQAModels().map((m) => m.find({ topicId: { $in: sharedTopicIds } }).select('content').lean())),
+        ]);
+        const referenced = [...pages.flat(), ...qas.flat()].some((d) =>
+          JSON.stringify(d.content).includes(needle),
+        );
+        if (!referenced) {
+          throw new AppError(403, 'FORBIDDEN', 'You do not have access to this file');
+        }
+      }
+    }
+
+    const etag = `"${uploadId.toString()}"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.status(304).end();
+      return;
     }
 
     const raw = doc.data as unknown;
@@ -94,6 +133,7 @@ uploadsRouter.get('/:id', async (req: AuthRequest, res, next) => {
       : Buffer.from((raw as { buffer: Uint8Array }).buffer);
 
     res.setHeader('Content-Type', doc.mime);
+    res.setHeader('ETag', etag);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, max-age=86400');
     res.send(buffer);

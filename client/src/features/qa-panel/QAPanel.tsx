@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -8,14 +8,14 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Check, EyeOff, ImagePlus, Maximize2, Minimize2, Pencil, PenTool, Plus } from 'lucide-react';
+import { AlertTriangle, Check, EyeOff, GraduationCap, ImagePlus, Maximize2, Minimize2, Pencil, PenTool, Plus, RefreshCw } from 'lucide-react';
 import { useUIStore } from '../../app/ui-store';
 import { newId } from '../../lib/ids';
 import { INK_HEX, type InkColor } from '../../types';
 import { FloatingLayer } from '../images/FloatingLayer';
 import { uploadImageFile } from '../images/upload-image';
-import { usePageStore } from '../notes-page/page-store';
 import { QAItemCard } from './QAItemCard';
+import { QuizModal } from './QuizModal';
 import { useQAStore } from './qa-store';
 import { useQAAutosave } from './use-qa-autosave';
 
@@ -34,7 +34,10 @@ export function QAPanel({
   expanded = false,
   onToggleExpand,
 }: QAPanelProps) {
-  useQAAutosave(isPYQ ? undefined : topicId, isSharedRoute);
+  const { reloadFromServer, forceOverwrite } = useQAAutosave(
+    isPYQ ? undefined : topicId,
+    isSharedRoute,
+  );
 
   const doc = useQAStore((s) => s.doc);
   const storeTopicId = useQAStore((s) => s.topicId);
@@ -44,8 +47,8 @@ export function QAPanel({
   const saveStatus = useQAStore((s) => s.saveStatus);
   const testMode = useQAStore((s) => s.testMode);
   const revealedIds = useQAStore((s) => s.revealedIds);
-  const activeInk = usePageStore((s) => s.activeInk);
-  const setActiveInk = usePageStore((s) => s.setActiveInk);
+  const activeInk = useUIStore((s) => s.qaInk);
+  const setActiveInk = useUIStore((s) => s.setQaInk);
   const activeEditor = useUIStore((s) => s.activeEditor);
   const setActiveEditor = useUIStore((s) => s.setActiveEditor);
 
@@ -68,6 +71,7 @@ export function QAPanel({
   const sendBackward = useQAStore((s) => s.sendBackward);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [quizOpen, setQuizOpen] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -147,6 +151,32 @@ export function QAPanel({
                   <span className="inline-flex items-center gap-0.5 text-emerald-700">
                     <Check className="h-3 w-3" /> Saved
                   </span>
+                ) : saveStatus === 'conflict' ? (
+                  <span className="inline-flex items-center gap-1 text-amber-700">
+                    <AlertTriangle className="h-3 w-3" /> Conflict
+                    <button
+                      type="button"
+                      onClick={() => void reloadFromServer()}
+                      className="underline font-semibold"
+                    >
+                      Reload
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void forceOverwrite()}
+                      className="underline font-semibold"
+                    >
+                      Keep
+                    </button>
+                  </span>
+                ) : saveStatus === 'error' ? (
+                  <button
+                    type="button"
+                    onClick={() => void reloadFromServer()}
+                    className="inline-flex items-center gap-0.5 text-red-700 hover:underline"
+                  >
+                    <RefreshCw className="h-3 w-3" /> Retry
+                  </button>
                 ) : null}
               </span>
             )}
@@ -196,6 +226,15 @@ export function QAPanel({
                 />
               </>
             )}
+            <button
+              type="button"
+              onClick={() => setQuizOpen(true)}
+              disabled={doc.items.length === 0}
+              title="Start active-recall Quiz Mode"
+              className="rounded p-1 text-ink-blue hover:bg-black/10 disabled:opacity-35"
+            >
+              <GraduationCap className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               onClick={toggleTestMode}
@@ -284,6 +323,9 @@ export function QAPanel({
             <Plus className="h-3.5 w-3.5" /> Add Q&amp;A
           </button>
         </div>
+      )}
+      {quizOpen && (
+        <QuizModal items={doc.items} onToggleDone={toggleDone} onClose={() => setQuizOpen(false)} />
       )}
     </div>
   );

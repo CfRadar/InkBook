@@ -35,14 +35,39 @@ export function TrashModal({ onClose }: { onClose: () => void }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['trash'] }),
   });
 
+  const emptyTrash = useMutation({
+    mutationFn: async () => {
+      await Promise.all(
+        items.map((item) => apiFetch<void>(`/trash/${item.kind}/${item.id}`, { method: 'DELETE' })),
+      );
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['trash'] }),
+  });
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="w-full max-w-md rounded-xl border border-[var(--border-soft)] bg-[#fffdf8] p-5 shadow-2xl space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="font-ui text-sm font-bold text-ink-black">Trash</h2>
-          <button type="button" onClick={onClose} className="rounded p-1 hover:bg-black/5">
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {items.length > 0 && (
+              <button
+                type="button"
+                disabled={emptyTrash.isPending}
+                onClick={() => {
+                  if (window.confirm(`Permanently delete all ${items.length} item(s) in Trash?`)) {
+                    emptyTrash.mutate();
+                  }
+                }}
+                className="rounded px-2 py-1 font-ui text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                {emptyTrash.isPending ? 'Emptying...' : 'Empty Trash'}
+              </button>
+            )}
+            <button type="button" onClick={onClose} className="rounded p-1 hover:bg-black/5">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {isLoading ? (
@@ -75,7 +100,11 @@ export function TrashModal({ onClose }: { onClose: () => void }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => hardDelete.mutate({ kind: item.kind, id: item.id })}
+                    onClick={() => {
+                      if (window.confirm(`Permanently delete "${item.name}"? This cannot be undone.`)) {
+                        hardDelete.mutate({ kind: item.kind, id: item.id });
+                      }
+                    }}
                     title="Delete permanently"
                     className="rounded p-1 text-red-700 hover:bg-red-50"
                   >

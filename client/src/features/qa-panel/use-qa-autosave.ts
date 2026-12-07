@@ -142,5 +142,16 @@ export function useQAAutosave(topicId: string | undefined, isSharedRoute = false
     };
   }, [flushSave]);
 
-  return { reloadFromServer: fetchAndLoad };
+  const forceOverwrite = useCallback(async () => {
+    const state = useQAStore.getState();
+    if (!state.topicId || !state.doc || state.readOnly) return;
+    const fresh = await apiFetch<QAResponse>(`/topics/${state.topicId}/qa`);
+    const res = await apiFetch<QAResponse>(`/topics/${state.topicId}/qa`, {
+      method: 'PUT',
+      body: JSON.stringify({ content: state.doc, baseVersion: fresh.qa.version }),
+    });
+    markSaved(res.qa.version);
+  }, [markSaved]);
+
+  return { reloadFromServer: fetchAndLoad, forceOverwrite };
 }

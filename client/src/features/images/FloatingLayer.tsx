@@ -49,11 +49,19 @@ export function FloatingLayer({
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === 'Shift') setShiftHeld(false);
     };
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-floating-item="true"]')) {
+        setSelectedId(null);
+      }
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    document.addEventListener('mousedown', onMouseDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      document.removeEventListener('mousedown', onMouseDown);
     };
   }, [selectedId, readOnly, onDelete]);
 
@@ -99,6 +107,7 @@ export function FloatingLayer({
               }`}
             >
               <div
+                data-floating-item="true"
                 onClick={(e) => {
                   e.stopPropagation();
                   setSelectedId(item.id);
@@ -191,7 +200,7 @@ export function FloatingLayer({
                     alt={item.caption ?? 'Uploaded note image'}
                     loading="lazy"
                     draggable={false}
-                    className="w-full h-full object-fill select-none rounded-lg"
+                    className="w-full h-full object-contain select-none rounded-lg"
                   />
                 ) : (
                   <div className="w-full h-full bg-transparent border border-dashed border-ink-blue/25 rounded-lg flex items-center justify-center p-1">

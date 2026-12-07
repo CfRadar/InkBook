@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar as CalendarIcon,
@@ -7,11 +8,13 @@ import {
   ChevronRight,
   Circle,
   Clock,
+  ExternalLink,
   Plus,
   Trash2,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { useTree } from '../hierarchy/hierarchy-api';
 import { BLOCK_PALETTE } from '../../types';
 
 interface CalendarEventItem {
@@ -21,6 +24,7 @@ interface CalendarEventItem {
   time: string;
   color: string;
   done: boolean;
+  topicId?: string;
 }
 
 const CALENDAR_KEY = ['calendar', 'events'] as const;
@@ -34,6 +38,8 @@ function toDateStr(d: Date): string {
 
 export function CalendarModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { data: tree } = useTree();
   const todayStr = toDateStr(new Date());
 
   const [viewDate, setViewDate] = useState(() => new Date());
@@ -41,6 +47,7 @@ export function CalendarModal({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState('');
   const [time, setTime] = useState('');
   const [color, setColor] = useState<string>('#d6e6fa');
+  const [linkedTopicId, setLinkedTopicId] = useState<string>('');
 
   const { data: events = [] } = useQuery({
     queryKey: CALENDAR_KEY,
@@ -51,7 +58,7 @@ export function CalendarModal({ onClose }: { onClose: () => void }) {
   });
 
   const createEvent = useMutation({
-    mutationFn: (body: { date: string; title: string; time?: string; color?: string }) =>
+    mutationFn: (body: { date: string; title: string; time?: string; color?: string; topicId?: string }) =>
       apiFetch<{ event: CalendarEventItem }>('/calendar', {
         method: 'POST',
         body: JSON.stringify(body),
@@ -113,9 +120,19 @@ export function CalendarModal({ onClose }: { onClose: () => void }) {
       title: title.trim(),
       time: time.trim() || undefined,
       color,
+      topicId: linkedTopicId || undefined,
     });
     setTitle('');
     setTime('');
+    setLinkedTopicId('');
+  };
+
+  const openLinkedTopic = (tid: string) => {
+    const t = tree?.topics.find((x) => x.id === tid);
+    if (t) {
+      navigate(`/s/${t.subjectId}/u/${t.unitId}/t/${t.id}`);
+      onClose();
+    }
   };
 
   return (
@@ -269,6 +286,21 @@ export function CalendarModal({ onClose }: { onClose: () => void }) {
                     ))}
                   </div>
                 </div>
+                {tree && tree.topics.length > 0 && (
+                  <select
+                    value={linkedTopicId}
+                    onChange={(e) => setLinkedTopicId(e.target.value)}
+                    aria-label="Link topic"
+                    className="w-full rounded-md border border-[var(--border-soft)] bg-white px-2 py-1 font-ui text-xs text-neutral-700"
+                  >
+                    <option value="">Link to topic (optional)</option>
+                    {tree.topics.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button
                   type="submit"
                   disabled={createEvent.isPending}
@@ -307,13 +339,25 @@ export function CalendarModal({ onClose }: { onClose: () => void }) {
                           {ev.title}
                         </span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteEvent.mutate(ev.id)}
-                        className="rounded p-0.5 text-red-800 hover:bg-black/10"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {ev.topicId && (
+                          <button
+                            type="button"
+                            onClick={() => openLinkedTopic(ev.topicId!)}
+                            title="Open linked topic"
+                            className="rounded p-0.5 text-ink-blue hover:bg-black/10"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => deleteEvent.mutate(ev.id)}
+                          className="rounded p-0.5 text-red-800 hover:bg-black/10"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
                   ))
                 )}

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Editor } from '@tiptap/react';
+import type { InkColor } from '../types';
 
 interface FloatingVideo {
   embedUrl: string;
@@ -15,6 +16,8 @@ interface UIState {
   closeFloatingVideo: () => void;
   activeEditor: Editor | null;
   setActiveEditor: (editor: Editor | null) => void;
+  qaInk: InkColor;
+  setQaInk: (ink: InkColor) => void;
 }
 
 const STORAGE_KEY = 'inkbook_study_locked';
@@ -36,4 +39,6 @@ export const useUIStore = create<UIState>((set) => ({
   closeFloatingVideo: () => set({ floatingVideo: null }),
   activeEditor: null,
   setActiveEditor: (activeEditor) => set({ activeEditor }),
+  qaInk: 'black',
+  setQaInk: (qaInk) => set({ qaInk }),
 }));

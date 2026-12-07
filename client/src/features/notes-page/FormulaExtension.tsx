@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { InputRule, Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import katex from 'katex';
@@ -81,12 +82,14 @@ function FormulaNodeView({
         dangerouslySetInnerHTML={{ __html: html }}
       />
 
-      {editing && editable && (
-        <div
-          contentEditable={false}
-          onClick={(e) => e.stopPropagation()}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4"
-        >
+      {editing &&
+        editable &&
+        createPortal(
+          <div
+            contentEditable={false}
+            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/35 p-4"
+          >
           <div className="w-full max-w-md rounded-xl border border-[var(--border-soft)] bg-[#fffdf8] p-4 shadow-2xl space-y-3 text-left">
             <div className="flex items-center justify-between">
               <span className="font-ui text-xs font-bold text-ink-black">
@@ -163,8 +166,9 @@ function FormulaNodeView({
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </NodeViewWrapper>
   );
 }

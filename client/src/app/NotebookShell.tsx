@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   BookOpen,
@@ -7,11 +7,13 @@ import {
   HelpCircle,
   Lock,
   LogOut,
+  Moon,
   PanelLeft,
   PanelRight,
   Printer,
   Search,
   Share2,
+  Sun,
   Trash2,
   Unlock,
 } from 'lucide-react';
@@ -34,8 +36,9 @@ import { SearchModal } from '../features/search/SearchModal';
 import { ShortcutsModal } from '../components/ui/ShortcutsModal';
 import { CalendarModal } from '../features/calendar/CalendarModal';
 import { StudyTimer } from '../features/timer/StudyTimer';
-import { PrintExportModal } from '../features/sharing/PrintExportModal';
 import { YouTubeFloatingPlayer } from '../features/images/YouTubeFloatingPlayer';
+
+const PrintExportModal = lazy(() => import('../features/sharing/PrintExportModal'));
 import { FormattingBar } from '../features/notes-page/FormattingBar';
 import { useUIStore } from './ui-store';
 import type { UserSettings } from '../types';
@@ -102,9 +105,23 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
 
-  // Sync saved widths and handwriting font
+  const handleToggleTheme = () => {
+    const nextTheme = settings?.theme === 'night' ? 'day' : 'night';
+    if (nextTheme === 'night') {
+      document.documentElement.setAttribute('data-theme', 'night');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    updateSettings.mutate({ theme: nextTheme });
+  };
+
+  // Sync saved widths, theme, and handwriting font
   useEffect(() => {
-    document.documentElement.removeAttribute('data-theme');
+    if (settings?.theme === 'night') {
+      document.documentElement.setAttribute('data-theme', 'night');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
     if (settings?.sidebarWidths) {
       setLeftWidth(settings.sidebarWidths.left);
       setRightWidth(settings.sidebarWidths.right);
@@ -172,18 +189,22 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
     : tree?.topics.find((t) => t.id === topicId);
 
   const startResize = (side: 'left' | 'right') => {
+    let latestLeft = leftWidth;
+    let latestRight = rightWidth;
     const onMove = (e: MouseEvent) => {
       if (side === 'left') {
-        setLeftWidth(Math.min(540, Math.max(220, e.clientX)));
+        latestLeft = Math.min(540, Math.max(220, e.clientX));
+        setLeftWidth(latestLeft);
       } else {
-        setRightWidth(Math.min(560, Math.max(240, window.innerWidth - e.clientX)));
+        latestRight = Math.min(560, Math.max(240, window.innerWidth - e.clientX));
+        setRightWidth(latestRight);
       }
     };
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
       updateSettings.mutate({
-        sidebarWidths: { left: leftWidth, right: rightWidth },
+        sidebarWidths: { left: latestLeft, right: latestRight },
       });
     };
     window.addEventListener('mousemove', onMove);
@@ -233,7 +254,14 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
             {currentSubject && (
               <>
                 <ChevronRight className="h-3.5 w-3.5 text-neutral-400 shrink-0" />
-                <Link to={`/s/${currentSubject.id}`} className="hover:underline truncate">
+                <Link
+                  to={
+                    isSharedRoute && (ownerId || activeSharedGroup?.owner.id)
+                      ? `/shared/${ownerId ?? activeSharedGroup?.owner.id}/s/${currentSubject.id}`
+                      : `/s/${currentSubject.id}`
+                  }
+                  className="hover:underline truncate"
+                >
                   {currentSubject.name}
                 </Link>
               </>
@@ -242,7 +270,11 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
               <>
                 <ChevronRight className="h-3.5 w-3.5 text-neutral-400 shrink-0" />
                 <Link
-                  to={`/s/${currentSubject.id}/u/${currentUnit.id}`}
+                  to={
+                    isSharedRoute && (ownerId || activeSharedGroup?.owner.id)
+                      ? `/shared/${ownerId ?? activeSharedGroup?.owner.id}/s/${currentSubject.id}/u/${currentUnit.id}`
+                      : `/s/${currentSubject.id}/u/${currentUnit.id}`
+                  }
                   className="hover:underline truncate"
                 >
                   {currentUnit.name}
@@ -259,6 +291,20 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
         </div>
 
         <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto no-scrollbar py-1">
+          <button
+            type="button"
+            onClick={handleToggleTheme}
+            title={settings?.theme === 'night' ? 'Switch to Day paper' : 'Switch to Night paper'}
+            aria-label="Toggle theme"
+            className="shrink-0 inline-flex items-center rounded-md border border-[var(--border-soft)] bg-white/70 p-1.5 text-neutral-700 hover:bg-white transition-all duration-300 active:scale-90"
+          >
+            {settings?.theme === 'night' ? (
+              <Sun className="h-3.5 w-3.5 text-amber-400 transition-transform duration-300 rotate-0" />
+            ) : (
+              <Moon className="h-3.5 w-3.5 transition-transform duration-300 -rotate-12" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={toggleStudyLock}
@@ -578,14 +624,16 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
       {calendarOpen && <CalendarModal onClose={() => setCalendarOpen(false)} />}
       {printOpen && (
-        <PrintExportModal
-          initialSubjectId={subjectId}
-          initialUnitId={unitId}
-          initialTopicId={topicId}
-          isSharedRoute={isSharedRoute}
-          sharedOwnerId={ownerId}
-          onClose={() => setPrintOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <PrintExportModal
+            initialSubjectId={subjectId}
+            initialUnitId={unitId}
+            initialTopicId={topicId}
+            isSharedRoute={isSharedRoute}
+            sharedOwnerId={ownerId}
+            onClose={() => setPrintOpen(false)}
+          />
+        </Suspense>
       )}
       <YouTubeFloatingPlayer />
     </div>

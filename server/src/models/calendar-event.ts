@@ -8,6 +8,7 @@ export interface CalendarEventDoc extends Document {
   time?: string;
   color: string;
   done: boolean;
+  topicId?: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -20,6 +21,7 @@ const calendarEventSchema = new Schema<CalendarEventDoc>(
     time: { type: String, trim: true, maxlength: 20 },
     color: { type: String, default: '#d6e6fa' },
     done: { type: Boolean, default: false },
+    topicId: { type: Schema.Types.ObjectId, ref: 'Topic', required: false },
   },
   { timestamps: true },
 );

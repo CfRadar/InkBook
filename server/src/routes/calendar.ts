@@ -13,6 +13,7 @@ const createSchema = z.object({
   title: z.string().trim().min(1, 'Title is required').max(200),
   time: z.string().trim().max(20).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  topicId: z.string().optional(),
 });
 
 const patchSchema = z.object({
@@ -34,6 +35,7 @@ calendarRouter.get('/', async (req: AuthRequest, res, next) => {
         time: e.time ?? '',
         color: e.color,
         done: e.done,
+        topicId: e.topicId ? e.topicId.toString() : undefined,
       })),
     });
   } catch (err) {
@@ -52,6 +54,7 @@ calendarRouter.post('/', async (req: AuthRequest, res, next) => {
       time: data.time || undefined,
       color: data.color ?? '#d6e6fa',
       done: false,
+      topicId: data.topicId ? parseObjectId(data.topicId, 'topicId') : undefined,
     });
     res.status(201).json({
       event: {
@@ -61,6 +64,7 @@ calendarRouter.post('/', async (req: AuthRequest, res, next) => {
         time: created.time ?? '',
         color: created.color,
         done: created.done,
+        topicId: created.topicId ? created.topicId.toString() : undefined,
       },
     });
   } catch (err) {

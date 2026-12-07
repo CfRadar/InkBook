@@ -22,15 +22,26 @@ searchRouter.get('/', async (req: AuthRequest, res, next) => {
 
     const regex = new RegExp(escapeRegex(q), 'i');
 
-    const [topics, pageLists, qaLists] = await Promise.all([
-      Topic.find({ userId, deletedAt: null, name: regex }).limit(20).lean(),
-      Promise.all(
-        getAllPageModels().map((m) => m.find({ userId, searchText: regex }).limit(20).lean()),
-      ),
-      Promise.all(
-        getAllQAModels().map((m) => m.find({ userId, searchText: regex }).limit(20).lean()),
-      ),
-    ]);
+    const activeTopics = await Topic.find({ userId, deletedAt: null }).lean();
+    const activeTopicIds = activeTopics.map((t) => t._id);
+    const activeTopicMap = new Map(activeTopics.map((t) => [t._id.toString(), t]));
+
+    const topics = activeTopics.filter((t) => regex.test(t.name)).slice(0, 20);
+    const [pageLists, qaLists] =
+      activeTopicIds.length > 0
+        ? await Promise.all([
+            Promise.all(
+              getAllPageModels().map((m) =>
+                m.find({ userId, topicId: { $in: activeTopicIds }, searchText: regex }).limit(20).lean(),
+              ),
+            ),
+            Promise.all(
+              getAllQAModels().map((m) =>
+                m.find({ userId, topicId: { $in: activeTopicIds }, searchText: regex }).limit(20).lean(),
+              ),
+            ),
+          ])
+        : [[], []];
     const pages = pageLists.flat();
     const qas = qaLists.flat();
 
@@ -57,13 +68,7 @@ searchRouter.get('/', async (req: AuthRequest, res, next) => {
       });
     }
 
-    const extraTopicIds = [...pages.map((p) => p.topicId), ...qas.map((qa) => qa.topicId)];
-    const extraTopics = await Topic.find({
-      _id: { $in: extraTopicIds },
-      userId,
-      deletedAt: null,
-    }).lean();
-    const topicMap = new Map(extraTopics.map((t) => [t._id.toString(), t]));
+    const topicMap = activeTopicMap;
 
     for (const p of pages) {
       const tid = p.topicId.toString();

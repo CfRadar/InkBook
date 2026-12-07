@@ -8,15 +8,15 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Check, EyeOff, ImagePlus, ListPlus, Pencil, PenTool, Plus, X } from 'lucide-react';
+import { AlertTriangle, Check, EyeOff, GraduationCap, ImagePlus, ListPlus, Pencil, PenTool, Plus, RefreshCw, X } from 'lucide-react';
 import { useUIStore } from '../../app/ui-store';
 import { ColorPopover } from '../../components/ui/ColorPopover';
 import { newId } from '../../lib/ids';
 import { INK_HEX, type InkColor } from '../../types';
 import { FloatingLayer } from '../images/FloatingLayer';
 import { uploadImageFile } from '../images/upload-image';
-import { usePageStore } from '../notes-page/page-store';
 import { QAItemCard } from '../qa-panel/QAItemCard';
+import { QuizModal } from '../qa-panel/QuizModal';
 import { useQAStore } from '../qa-panel/qa-store';
 import { useQAAutosave } from '../qa-panel/use-qa-autosave';
 
@@ -27,7 +27,7 @@ interface PYQPageViewProps {
 }
 
 export function PYQPageView({ topicId, topicName, isSharedRoute = false }: PYQPageViewProps) {
-  useQAAutosave(topicId, isSharedRoute);
+  const { reloadFromServer, forceOverwrite } = useQAAutosave(topicId, isSharedRoute);
 
   const doc = useQAStore((s) => s.doc);
   const storeTopicId = useQAStore((s) => s.topicId);
@@ -37,8 +37,8 @@ export function PYQPageView({ topicId, topicName, isSharedRoute = false }: PYQPa
   const saveStatus = useQAStore((s) => s.saveStatus);
   const testMode = useQAStore((s) => s.testMode);
   const revealedIds = useQAStore((s) => s.revealedIds);
-  const activeInk = usePageStore((s) => s.activeInk);
-  const setActiveInk = usePageStore((s) => s.setActiveInk);
+  const activeInk = useUIStore((s) => s.qaInk);
+  const setActiveInk = useUIStore((s) => s.setQaInk);
   const activeEditor = useUIStore((s) => s.activeEditor);
   const setActiveEditor = useUIStore((s) => s.setActiveEditor);
 
@@ -91,6 +91,7 @@ export function PYQPageView({ topicId, topicName, isSharedRoute = false }: PYQPa
   const [headingColorOpen, setHeadingColorOpen] = useState(false);
   const [bulkText, setBulkText] = useState('');
   const [bulkTag, setBulkTag] = useState('');
+  const [quizOpen, setQuizOpen] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -240,6 +241,15 @@ export function PYQPageView({ topicId, topicName, isSharedRoute = false }: PYQPa
 
           <button
             type="button"
+            onClick={() => setQuizOpen(true)}
+            disabled={doc.items.length === 0}
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-white px-2.5 py-1 font-ui text-xs font-medium text-ink-blue hover:bg-[#d6e6fa]/30 disabled:opacity-40"
+          >
+            <GraduationCap className="h-3.5 w-3.5" /> Quiz
+          </button>
+
+          <button
+            type="button"
             onClick={toggleTestMode}
             className={`inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] px-2.5 py-1 font-ui text-xs font-medium transition-colors ${
               testMode ? 'bg-[#f9d6d5] text-red-900' : 'bg-white text-neutral-700'
@@ -287,6 +297,32 @@ export function PYQPageView({ topicId, topicName, isSharedRoute = false }: PYQPa
             <span className="inline-flex items-center gap-1 text-emerald-700">
               <Check className="h-3.5 w-3.5" /> Saved
             </span>
+          ) : saveStatus === 'conflict' ? (
+            <span className="inline-flex items-center gap-1.5 text-amber-700">
+              <AlertTriangle className="h-3.5 w-3.5" /> Conflict
+              <button
+                type="button"
+                onClick={() => void reloadFromServer()}
+                className="underline font-semibold"
+              >
+                Reload
+              </button>
+              <button
+                type="button"
+                onClick={() => void forceOverwrite()}
+                className="underline font-semibold"
+              >
+                Keep mine
+              </button>
+            </span>
+          ) : saveStatus === 'error' ? (
+            <button
+              type="button"
+              onClick={() => void reloadFromServer()}
+              className="inline-flex items-center gap-1 text-red-700 hover:underline"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Save failed · Retry
+            </button>
           ) : null}
         </div>
         </div>
@@ -437,6 +473,9 @@ export function PYQPageView({ topicId, topicName, isSharedRoute = false }: PYQPa
             </div>
           </div>
         </div>
+      )}
+      {quizOpen && (
+        <QuizModal items={doc.items} onToggleDone={toggleDone} onClose={() => setQuizOpen(false)} />
       )}
     </div>
   );

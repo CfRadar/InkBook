@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import multer from 'multer';
 import { ZodError } from 'zod';
 import { AppError } from '../lib/errors.js';
 
@@ -22,6 +23,21 @@ export function errorMiddleware(
         code: 'VALIDATION_ERROR',
         message: first ? `${first.path.join('.')}: ${first.message}` : 'Invalid request payload',
       },
+    });
+    return;
+  }
+
+  if (err instanceof multer.MulterError) {
+    const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    res.status(status).json({
+      error: { code: 'UPLOAD_ERROR', message: err.message },
+    });
+    return;
+  }
+
+  if (typeof err === 'object' && err !== null && (err as { code?: number }).code === 11000) {
+    res.status(409).json({
+      error: { code: 'CONFLICT', message: 'Resource already exists' },
     });
     return;
   }

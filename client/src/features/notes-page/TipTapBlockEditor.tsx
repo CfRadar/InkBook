@@ -58,6 +58,84 @@ const TabIndentExtension = Extension.create({
   },
 });
 
+interface SlashState {
+  query: string;
+  from: number;
+  to: number;
+  top: number;
+  left: number;
+}
+
+interface SlashCommandItem {
+  id: string;
+  label: string;
+  hint: string;
+  run: (ed: Editor) => void;
+}
+
+const SLASH_COMMANDS: SlashCommandItem[] = [
+  {
+    id: 'table',
+    label: 'Table (3×3)',
+    hint: '/table',
+    run: (ed) => ed.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+  },
+  {
+    id: '2col',
+    label: '2 Columns',
+    hint: '/2col',
+    run: (ed) => ed.chain().focus().insertTwoColumns().run(),
+  },
+  {
+    id: 'formula',
+    label: 'Formula (LaTeX)',
+    hint: '/formula',
+    run: (ed) => ed.chain().focus().insertContent({ type: 'formulaBlock', attrs: { latex: '' } }).run(),
+  },
+  {
+    id: 'draw',
+    label: 'Excalidraw Sketch',
+    hint: '/draw',
+    run: (ed) =>
+      ed
+        .chain()
+        .focus()
+        .insertContent([
+          {
+            type: 'mediaRow',
+            attrs: { kind: 'drawing', align: 'left', width: '44%', svgPreview: '', elements: [] },
+            content: [{ type: 'paragraph' }],
+          },
+          { type: 'paragraph' },
+        ])
+        .run(),
+  },
+  {
+    id: 'todo',
+    label: 'Checklist',
+    hint: '/todo',
+    run: (ed) => ed.chain().focus().toggleTaskList().run(),
+  },
+  {
+    id: 'divider',
+    label: 'Horizontal Divider',
+    hint: '/divider',
+    run: (ed) => ed.chain().focus().setHorizontalRule().run(),
+  },
+  {
+    id: 'quote',
+    label: 'Blockquote',
+    hint: '/quote',
+    run: (ed) => ed.chain().focus().toggleBlockquote().run(),
+  },
+  {
+    id: 'code',
+    label: 'Code Block',
+    hint: '/code',
+    run: (ed) => ed.chain().focus().toggleCodeBlock().run(),
+  },
+];
+
 interface YouTubeLinkMatch {
   embedUrl: string;
   from: number;
@@ -95,6 +173,55 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
   const editableRef = useRef(editable);
   editableRef.current = editable;
   const [ytMatch, setYtMatch] = useState<YouTubeLinkMatch | null>(null);
+  const [slash, setSlash] = useState<SlashState | null>(null);
+  const [slashIdx, setSlashIdx] = useState(0);
+  const slashRef = useRef<{
+    state: SlashState | null;
+    items: SlashCommandItem[];
+    idx: number;
+  }>({ state: null, items: [], idx: 0 });
+
+  const filteredSlashItems = slash
+    ? SLASH_COMMANDS.filter(
+        (c) =>
+          c.id.includes(slash.query.toLowerCase()) ||
+          c.label.toLowerCase().includes(slash.query.toLowerCase()),
+      )
+    : [];
+  slashRef.current = { state: slash, items: filteredSlashItems, idx: slashIdx };
+
+  const detectSlashAtCursor = useCallback((ed: Editor | null) => {
+    if (!ed || !ed.isFocused || !editableRef.current) {
+      setSlash(null);
+      return;
+    }
+    const { $from, empty } = ed.state.selection;
+    if (!empty || !$from.parent.isTextblock) {
+      setSlash(null);
+      return;
+    }
+    const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc');
+    const match = textBefore.match(/(?:^|\s)\/([a-z0-9]*)$/i);
+    if (!match) {
+      setSlash(null);
+      return;
+    }
+    const query = match[1] ?? '';
+    const slashStart = $from.pos - query.length - 1;
+    try {
+      const coords = ed.view.coordsAtPos(slashStart);
+      setSlash({
+        query,
+        from: slashStart,
+        to: $from.pos,
+        top: coords.bottom + 4,
+        left: coords.left,
+      });
+      setSlashIdx(0);
+    } catch {
+      setSlash(null);
+    }
+  }, []);
 
   const detectYouTubeAtCursor = useCallback((ed: Editor | null) => {
     if (!ed || !ed.isFocused) {
@@ -185,6 +312,42 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
           'ink-editor ink-text outline-none min-h-[1.75rem] text-[19px] leading-[1.6] text-ink-black',
         spellcheck: 'false',
       },
+      handleKeyDown: (_view, event) => {
+        const cur = slashRef.current;
+        if (!cur.state || cur.items.length === 0) {
+          if (cur.state && event.key === 'Escape') {
+            setSlash(null);
+            return true;
+          }
+          return false;
+        }
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          setSlashIdx((i) => (i + 1) % cur.items.length);
+          return true;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          setSlashIdx((i) => (i - 1 + cur.items.length) % cur.items.length);
+          return true;
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          const chosen = cur.items[cur.idx] ?? cur.items[0];
+          if (chosen && editor) {
+            editor.chain().focus().deleteRange({ from: cur.state.from, to: cur.state.to }).run();
+            chosen.run(editor);
+            setSlash(null);
+          }
+          return true;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setSlash(null);
+          return true;
+        }
+        return false;
+      },
       handlePaste: (view, event) => {
         if (!view.editable) return false;
         const files = event.clipboardData?.files;
@@ -250,6 +413,7 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
     },
     onSelectionUpdate: ({ editor: ed }) => {
       detectYouTubeAtCursor(ed);
+      detectSlashAtCursor(ed);
       if (isActiveRef.current && editableRef.current && ed.isFocused && ed.state.selection.empty) {
         const currentColor = ed.getAttributes('textStyle').color as string | undefined;
         if (!currentColor) {
@@ -259,6 +423,7 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
     },
     onUpdate: ({ editor: ed }) => {
       detectYouTubeAtCursor(ed);
+      detectSlashAtCursor(ed);
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
       debounceRef.current = window.setTimeout(() => {
         onChangeRef.current(ed.getJSON() as Record<string, unknown>);
@@ -266,6 +431,7 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
     },
     onBlur: ({ editor: ed }) => {
       setYtMatch(null);
+      setSlash(null);
       if (debounceRef.current) {
         window.clearTimeout(debounceRef.current);
         debounceRef.current = null;
@@ -356,6 +522,39 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
               <PictureInPicture2 className="h-3 w-3" />
               Float
             </button>
+          </div>,
+          document.body,
+        )}
+      {slash &&
+        filteredSlashItems.length > 0 &&
+        editor &&
+        createPortal(
+          <div
+            onMouseDown={(e) => e.preventDefault()}
+            style={{
+              top: Math.min(window.innerHeight - 240, slash.top),
+              left: Math.max(12, Math.min(window.innerWidth - 220, slash.left)),
+            }}
+            className="fixed z-[75] w-52 rounded-xl border border-[var(--border-soft)] bg-[#fffdf8] py-1 shadow-xl font-ui text-xs"
+          >
+            {filteredSlashItems.map((item, idx) => (
+              <button
+                key={item.id}
+                type="button"
+                onMouseEnter={() => setSlashIdx(idx)}
+                onClick={() => {
+                  editor.chain().focus().deleteRange({ from: slash.from, to: slash.to }).run();
+                  item.run(editor);
+                  setSlash(null);
+                }}
+                className={`flex w-full items-center justify-between px-3 py-1.5 text-left ${
+                  idx === slashIdx ? 'bg-[#d6e6fa]/60 text-ink-blue font-semibold' : 'text-ink-black hover:bg-black/5'
+                }`}
+              >
+                <span>{item.label}</span>
+                <span className="text-[10px] text-neutral-400">{item.hint}</span>
+              </button>
+            ))}
           </div>,
           document.body,
         )}

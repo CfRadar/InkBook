@@ -29,6 +29,194 @@
   --block-grey: #e7e5e0;
 }
 
+[data-theme='night'] {
+  --paper-bg: #1a1816;
+  --paper-line: #2d2925;
+  --paper-margin: #6e3b3b;
+  --ink-black: #f4efea;
+  --ink-blue: #8cb4ff;
+
+  --cover-bg: #272421;
+  --cover-dark: #141210;
+  --cover-text: #f4efea;
+  --tab-bg: #23201d;
+  --tab-active: #1a1816;
+  --border-soft: #3f3a35;
+  --shadow-paper: 0 2px 14px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+/* Lightweight GPU-friendly transition on top-level shell containers only */
+.inkbook-app-shell,
+.inkbook-app-shell > header,
+.inkbook-app-shell aside,
+.inkbook-app-shell main {
+  transition: background-color 180ms ease-out;
+}
+
+/* Luminance-layered dark surfaces */
+[data-theme='night'] .inkbook-app-shell header,
+[data-theme='night'] .inkbook-app-shell .bg-\[\#f4ede0\],
+[data-theme='night'] .inkbook-app-shell .bg-\[\#f4ede0\]\/95,
+[data-theme='night'] .inkbook-app-shell .bg-\[\#f4efe4\]\/95,
+[data-theme='night'] .inkbook-app-shell .bg-\[\#fbf8f1\]\/95,
+[data-theme='night'] .inkbook-app-shell .bg-\[\#f7f2e8\] {
+  background-color: #24211e !important;
+  color: #f4efea;
+}
+
+[data-theme='night'] .inkbook-app-shell .bg-\[\#efe7d8\],
+[data-theme='night'] .inkbook-app-shell .bg-\[\#efe7d8\]\/80,
+[data-theme='night'] .inkbook-app-shell .bg-\[\#efe7d8\]\/85,
+[data-theme='night'] .inkbook-app-shell .bg-\[\#e7decb\]\/70,
+[data-theme='night'] .inkbook-app-shell .bg-\[\#e7decb\]\/90 {
+  background-color: #201d1a !important;
+  color: #f4efea;
+}
+
+[data-theme='night'] .bg-\[\#fffdf8\] {
+  background-color: #272421 !important;
+  color: #f4efea;
+}
+
+[data-theme='night'] .inkbook-app-shell .bg-white,
+[data-theme='night'] .inkbook-app-shell .bg-white\/70,
+[data-theme='night'] .inkbook-app-shell .bg-white\/80,
+[data-theme='night'] .inkbook-app-shell .bg-white\/90,
+[data-theme='night'] .bg-\[\#fffdf8\] .bg-white {
+  background-color: #2f2b27 !important;
+  color: #f4efea;
+}
+
+[data-theme='night'] .inkbook-app-shell .bg-neutral-200 {
+  background-color: #3a3530 !important;
+  color: #f4efea !important;
+}
+
+[data-theme='night'] .inkbook-app-shell .bg-\[\#d6e6fa\] {
+  background-color: #29384d !important;
+  color: #cfe0ff !important;
+}
+
+[data-theme='night'] .inkbook-app-shell .bg-\[\#f9d6d5\] {
+  background-color: #42282a !important;
+  color: #f9d6d5 !important;
+}
+
+[data-theme='night'] .inkbook-app-shell .bg-\[\#d4efd2\] {
+  background-color: #253b2b !important;
+  color: #ccebd0 !important;
+}
+
+[data-theme='night'] .inkbook-app-shell .bg-amber-50 {
+  background-color: #3a3122 !important;
+  color: #f6d58e !important;
+}
+
+[data-theme='night'] .inkbook-app-shell .text-neutral-700,
+[data-theme='night'] .bg-\[\#fffdf8\] .text-neutral-700 {
+  color: #ddd5cb !important;
+}
+
+[data-theme='night'] .inkbook-app-shell .text-neutral-600,
+[data-theme='night'] .bg-\[\#fffdf8\] .text-neutral-600 {
+  color: #b8b0a5 !important;
+}
+
+[data-theme='night'] .inkbook-app-shell .text-neutral-500,
+[data-theme='night'] .inkbook-app-shell .text-neutral-400,
+[data-theme='night'] .bg-\[\#fffdf8\] .text-neutral-500 {
+  color: #a8a196 !important;
+}
+
+/* Remap pastel sticky-note blocks to deep, warm, eye-friendly dark cards */
+[data-theme='night'] [style*='rgb(249, 214, 213)'],
+[data-theme='night'] [style*='#f9d6d5'] {
+  background-color: #382426 !important;
+  border-color: rgba(249, 214, 213, 0.14) !important;
+}
+[data-theme='night'] [style*='rgb(253, 228, 200)'],
+[data-theme='night'] [style*='#fde4c8'] {
+  background-color: #362a20 !important;
+  border-color: rgba(253, 228, 200, 0.14) !important;
+}
+[data-theme='night'] [style*='rgb(255, 243, 176)'],
+[data-theme='night'] [style*='#fff3b0'] {
+  background-color: #332d1f !important;
+  border-color: rgba(255, 243, 176, 0.14) !important;
+}
+[data-theme='night'] [style*='rgb(212, 239, 210)'],
+[data-theme='night'] [style*='#d4efd2'] {
+  background-color: #223326 !important;
+  border-color: rgba(212, 239, 210, 0.14) !important;
+}
+[data-theme='night'] [style*='rgb(205, 238, 234)'],
+[data-theme='night'] [style*='#cdeeea'] {
+  background-color: #1f3231 !important;
+  border-color: rgba(205, 238, 234, 0.14) !important;
+}
+[data-theme='night'] [style*='rgb(214, 230, 250)'],
+[data-theme='night'] [style*='#d6e6fa'] {
+  background-color: #222d3d !important;
+  border-color: rgba(214, 230, 250, 0.14) !important;
+}
+[data-theme='night'] [style*='rgb(228, 217, 245)'],
+[data-theme='night'] [style*='#e4d9f5'] {
+  background-color: #2e253b !important;
+  border-color: rgba(228, 217, 245, 0.14) !important;
+}
+[data-theme='night'] [style*='rgb(248, 217, 234)'],
+[data-theme='night'] [style*='#f8d9ea'] {
+  background-color: #382430 !important;
+  border-color: rgba(248, 217, 234, 0.14) !important;
+}
+[data-theme='night'] [style*='rgb(231, 229, 224)'],
+[data-theme='night'] [style*='#e7e5e0'] {
+  background-color: #2b2825 !important;
+  border-color: rgba(231, 229, 224, 0.14) !important;
+}
+
+/* Remap day-mode inline ink colours to low-glare, high-contrast night inks */
+[data-theme='night'] .ink-editor {
+  color: #f4efea !important;
+}
+[data-theme='night'] .ink-editor [style*='rgb(26, 26, 26)'],
+[data-theme='night'] .ink-editor [style*='#1a1a1a'] {
+  color: #f4efea !important;
+}
+[data-theme='night'] .ink-editor [style*='rgb(31, 63, 191)'],
+[data-theme='night'] .ink-editor [style*='#1f3fbf'] {
+  color: #8cb4ff !important;
+}
+[data-theme='night'] .ink-editor [style*='rgb(198, 40, 40)'],
+[data-theme='night'] .ink-editor [style*='#c62828'] {
+  color: #f28b82 !important;
+}
+[data-theme='night'] .ink-editor [style*='rgb(27, 122, 61)'],
+[data-theme='night'] .ink-editor [style*='#1b7a3d'] {
+  color: #81c995 !important;
+}
+
+[data-theme='night'] .ink-editor th {
+  background: rgba(140, 180, 255, 0.12);
+}
+[data-theme='night'] .ink-editor th,
+[data-theme='night'] .ink-editor td {
+  border-color: rgba(244, 239, 234, 0.2);
+}
+[data-theme='night'] .ink-editor table {
+  background: rgba(26, 24, 22, 0.45);
+}
+
+[data-theme='night'] .inkbook-app-shell .notebook-spiral-holes {
+  background-image: radial-gradient(
+    circle,
+    #12100e 5px,
+    rgba(244, 239, 234, 0.2) 6px,
+    transparent 6.5px
+  );
+}
+
 @keyframes inkFadeIn {
   from {
     opacity: 0;

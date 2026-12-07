@@ -60,22 +60,6 @@ export async function softDeleteSubject(
   await Topic.updateMany({ subjectId, userId, deletedAt: null }, { $set: { deletedAt: now } });
 }
 
-function collectUploadIds(doc: unknown, out: Set<string>): void {
-  if (!doc || typeof doc !== 'object') return;
-  const obj = doc as Record<string, unknown>;
-  if (Array.isArray(obj.floating)) {
-    for (const item of obj.floating) {
-      if (item && typeof item === 'object' && (item as Record<string, unknown>).type === 'image') {
-        const src = (item as Record<string, unknown>).src;
-        if (typeof src === 'string') {
-          const match = src.match(/\/api\/uploads\/([a-f0-9]{24})/i);
-          if (match?.[1]) out.add(match[1]);
-        }
-      }
-    }
-  }
-}
-
 /**
  * Permanently deletes topics and cascades to pages, qas, and unreferenced uploads.
  */
@@ -95,8 +79,15 @@ export async function permanentlyDeleteTopics(
   ]);
 
   const uploadIds = new Set<string>();
-  for (const p of pageLists.flat()) collectUploadIds(p.content, uploadIds);
-  for (const q of qaLists.flat()) collectUploadIds(q.content, uploadIds);
+  const scanJson = (doc: unknown) => {
+    if (!doc) return;
+    const raw = JSON.stringify(doc);
+    for (const m of raw.matchAll(/\/api\/uploads\/([a-f0-9]{24})/gi)) {
+      if (m[1]) uploadIds.add(m[1]);
+    }
+  };
+  for (const p of pageLists.flat()) scanJson(p.content);
+  for (const q of qaLists.flat()) scanJson(q.content);
 
   await Promise.all([
     ...pageModels.map((m) => m.deleteMany({ topicId: { $in: topicIds }, userId })),
@@ -105,10 +96,30 @@ export async function permanentlyDeleteTopics(
   ]);
 
   if (uploadIds.size > 0) {
-    const objectIds = Array.from(uploadIds).map((id) => new mongoose.Types.ObjectId(id));
-    await Promise.all(
-      uploadModels.map((m) => m.deleteMany({ _id: { $in: objectIds }, userId })),
-    );
+    // Keep uploads still referenced by any remaining (e.g. duplicated) topic
+    const [remainingPages, remainingQAs] = await Promise.all([
+      Promise.all(pageModels.map((m) => m.find({ userId }).select('content').lean())),
+      Promise.all(qaModels.map((m) => m.find({ userId }).select('content').lean())),
+    ]);
+    const stillReferenced = new Set<string>();
+    const collectRemaining = (doc: unknown) => {
+      if (!doc) return;
+      const raw = JSON.stringify(doc);
+      for (const m of raw.matchAll(/\/api\/uploads\/([a-f0-9]{24})/gi)) {
+        if (m[1]) stillReferenced.add(m[1]);
+      }
+    };
+    for (const p of remainingPages.flat()) collectRemaining(p.content);
+    for (const q of remainingQAs.flat()) collectRemaining(q.content);
+
+    const toDelete = Array.from(uploadIds)
+      .filter((id) => !stillReferenced.has(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+    if (toDelete.length > 0) {
+      await Promise.all(
+        uploadModels.map((m) => m.deleteMany({ _id: { $in: toDelete }, userId })),
+      );
+    }
   }
 }
 

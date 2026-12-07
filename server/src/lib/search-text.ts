@@ -26,6 +26,16 @@ export function extractPageSearchText(content: Record<string, unknown>): string 
       }
     }
   }
+  if (Array.isArray(content.floating)) {
+    for (const item of content.floating) {
+      if (item && typeof item === 'object') {
+        const caption = (item as Record<string, unknown>).caption;
+        if (typeof caption === 'string' && caption.trim()) {
+          parts.push(caption.trim());
+        }
+      }
+    }
+  }
   return parts.join(' ').replace(/\s+/g, ' ').trim();
 }
 

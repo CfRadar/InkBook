@@ -53,13 +53,22 @@ sharedRouter.get('/tree', async (req: AuthRequest, res, next) => {
       else if (s.scopeType === 'TOPIC' && s.scopeId) entry.topicIds.add(s.scopeId.toString());
     }
 
+    const ownerIds = Array.from(byOwner.values()).map((e) => e.ownerId);
+    const [allSubjectsPool, allUnitsPool, allTopicsPool] =
+      ownerIds.length > 0
+        ? await Promise.all([
+            Subject.find({ userId: { $in: ownerIds }, deletedAt: null }).sort({ order: 1 }).lean(),
+            Unit.find({ userId: { $in: ownerIds }, deletedAt: null }).sort({ order: 1 }).lean(),
+            Topic.find({ userId: { $in: ownerIds }, deletedAt: null }).sort({ order: 1 }).lean(),
+          ])
+        : [[], [], []];
+
     const groups = [];
     for (const entry of byOwner.values()) {
-      const [allSubjects, allUnits, allTopics] = await Promise.all([
-        Subject.find({ userId: entry.ownerId, deletedAt: null }).sort({ order: 1 }).lean(),
-        Unit.find({ userId: entry.ownerId, deletedAt: null }).sort({ order: 1 }).lean(),
-        Topic.find({ userId: entry.ownerId, deletedAt: null }).sort({ order: 1 }).lean(),
-      ]);
+      const oid = entry.ownerId.toString();
+      const allSubjects = allSubjectsPool.filter((s) => s.userId.toString() === oid);
+      const allUnits = allUnitsPool.filter((u) => u.userId.toString() === oid);
+      const allTopics = allTopicsPool.filter((t) => t.userId.toString() === oid);
 
       const visibleTopics = allTopics.filter(
         (t) =>

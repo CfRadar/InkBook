@@ -14,7 +14,7 @@ import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { TextStyle } from '@tiptap/extension-text-style';
 import Color from '@tiptap/extension-color';
-import { Printer, X } from 'lucide-react';
+import { FileDown, Printer, X } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import {
   INK_HEX,
@@ -144,6 +144,59 @@ function renderTipTapNodes(content: Record<string, unknown>): string {
   }
 }
 
+function tipTapToMarkdown(node: unknown, depth = 0): string {
+  if (!node || typeof node !== 'object') return '';
+  const n = node as {
+    type?: string;
+    text?: string;
+    attrs?: Record<string, unknown>;
+    content?: unknown[];
+  };
+  if (n.type === 'text') return n.text ?? '';
+  if (n.type === 'formulaInline') return `$${String(n.attrs?.latex ?? '')}$`;
+  if (n.type === 'formulaBlock') return `\n$$\n${String(n.attrs?.latex ?? '')}\n$$\n`;
+  if (n.type === 'horizontalRule') return '\n---\n';
+  if (n.type === 'hardBreak') return '  \n';
+  const children = (n.content ?? []).map((c) => tipTapToMarkdown(c, depth + 1)).join('');
+  switch (n.type) {
+    case 'doc':
+      return (n.content ?? []).map((c) => tipTapToMarkdown(c, depth)).join('\n\n');
+    case 'heading': {
+      const level = Number(n.attrs?.level ?? 1);
+      return `${'#'.repeat(Math.max(1, Math.min(6, level)))} ${children}`;
+    }
+    case 'paragraph':
+      return children;
+    case 'blockquote':
+      return children
+        .split('\n')
+        .map((line) => `> ${line}`)
+        .join('\n');
+    case 'codeBlock':
+      return `\`\`\`\n${children}\n\`\`\``;
+    case 'bulletList':
+      return (n.content ?? [])
+        .map((li) => `- ${tipTapToMarkdown(li, depth + 1).trim()}`)
+        .join('\n');
+    case 'orderedList':
+      return (n.content ?? [])
+        .map((li, idx) => `${idx + 1}. ${tipTapToMarkdown(li, depth + 1).trim()}`)
+        .join('\n');
+    case 'taskList':
+      return (n.content ?? [])
+        .map((li) => {
+          const checked = Boolean((li as { attrs?: { checked?: boolean } }).attrs?.checked);
+          return `- [${checked ? 'x' : ' '}] ${tipTapToMarkdown(li, depth + 1).trim()}`;
+        })
+        .join('\n');
+    case 'listItem':
+    case 'taskItem':
+      return (n.content ?? []).map((c) => tipTapToMarkdown(c, depth)).join(' ');
+    default:
+      return children;
+  }
+}
+
 interface CompiledTopic {
   topic: TopicItem;
   unitName: string;
@@ -267,9 +320,86 @@ export function PrintExportModal({
       );
 
       setCompiled({ title, items });
-      setTimeout(() => {
-        window.print();
-      }, 250);
+      requestAnimationFrame(() => {
+        const root = document.getElementById('inkbook-print-root');
+        const imgs = root ? Array.from(root.querySelectorAll('img')) : [];
+        const pending = imgs.map(
+          (img) =>
+            img.complete
+              ? Promise.resolve()
+              : new Promise<void>((resolve) => {
+                  img.addEventListener('load', () => resolve(), { once: true });
+                  img.addEventListener('error', () => resolve(), { once: true });
+                }),
+        );
+        const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, 2500));
+        void Promise.race([Promise.all(pending), timeout]).then(() => {
+          window.print();
+        });
+      });
+    } finally {
+      setCompiling(false);
+    }
+  };
+
+  const handleDownloadMarkdown = async () => {
+    if (!subjectId) return;
+    setCompiling(true);
+    try {
+      const subject = activeTree.subjects.find((s) => s.id === subjectId);
+      let targetTopics: TopicItem[] = [];
+      let title = 'InkBook Notes';
+      if (scope === 'topic') {
+        const t = activeTree.topics.find((x) => x.id === effectiveTopicId);
+        if (t) targetTopics = [t];
+        title = t?.name ?? title;
+      } else if (scope === 'unit') {
+        targetTopics = topicsForUnit;
+        const u = unitsForSubject.find((x) => x.id === effectiveUnitId);
+        title = `${subject?.name ?? ''} - ${u?.name ?? 'Unit'}`;
+      } else {
+        for (const u of unitsForSubject) {
+          const ts = activeTree.topics
+            .filter((t) => t.unitId === u.id)
+            .sort((a, b) => a.order - b.order);
+          targetTopics.push(...ts);
+        }
+        title = subject?.name ?? 'Book';
+      }
+      const prefix = isSharedRoute ? '/shared/topics' : '/topics';
+      const compiledItems = await Promise.all(
+        targetTopics.map(async (t) => {
+          const [pageRes, qaRes] = await Promise.all([
+            t.type === 'NOTES' ? apiFetch<PageResponse>(`${prefix}/${t.id}/page`) : Promise.resolve(null),
+            t.type === 'PYQ' || includeQA ? apiFetch<QAResponse>(`${prefix}/${t.id}/qa`) : Promise.resolve(null),
+          ]);
+          return { topic: t, page: pageRes?.page.content, qa: qaRes?.qa.content };
+        }),
+      );
+      const mdParts: string[] = [`# ${title}\n`];
+      for (const { topic, page, qa } of compiledItems) {
+        mdParts.push(`## ${topic.name}\n`);
+        if (page) {
+          for (const blk of page.blocks) {
+            const text = tipTapToMarkdown(blk.content).trim();
+            if (text) mdParts.push(`${blk.starred ? '> **Important**\n\n' : ''}${text}\n`);
+          }
+        }
+        if (qa && qa.items.length > 0) {
+          mdParts.push(`### Q&A\n`);
+          qa.items.forEach((item, i) => {
+            mdParts.push(`**Q${i + 1}${item.tag ? ` (${item.tag})` : ''}:** ${tipTapToMarkdown(item.question.content).trim()}\n`);
+            mdParts.push(`**A:** ${tipTapToMarkdown(item.answer.content).trim()}\n`);
+          });
+        }
+      }
+      const blob = new Blob([mdParts.join('\n')], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${title.replace(/[^\w\- ]+/g, '').trim() || 'inkbook-notes'}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
     } finally {
       setCompiling(false);
     }
@@ -397,15 +527,27 @@ export function PrintExportModal({
             <strong>Background graphics</strong> is enabled for full pastel block colours.
           </p>
 
-          <button
-            type="button"
-            disabled={compiling || !subjectId}
-            onClick={() => void handlePrint()}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--cover-bg)] py-2 font-ui text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            {compiling ? 'Compiling PDF...' : 'Compile & Print PDF'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={compiling || !subjectId}
+              onClick={() => void handlePrint()}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--cover-bg)] py-2 font-ui text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              {compiling ? 'Compiling...' : 'Compile & Print PDF'}
+            </button>
+            <button
+              type="button"
+              disabled={compiling || !subjectId}
+              onClick={() => void handleDownloadMarkdown()}
+              title="Download as Markdown (.md)"
+              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[var(--border-soft)] bg-white px-3 py-2 font-ui text-xs font-semibold text-ink-black hover:bg-neutral-50 disabled:opacity-50"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              .md
+            </button>
+          </div>
         </div>
       </div>
 
@@ -449,6 +591,30 @@ export function PrintExportModal({
                       />
                     </div>
                   ))}
+
+                  {page && page.floating.length > 0 && (
+                    <div className="grid grid-cols-2 gap-3 pt-2">
+                      {page.floating.map((item) => (
+                        <div
+                          key={item.id}
+                          className="print-block-card rounded-lg border border-black/10 p-2 bg-white/70"
+                        >
+                          {item.type === 'image' ? (
+                            <img
+                              src={item.src}
+                              alt={item.caption ?? 'Note image'}
+                              className="w-full h-auto rounded object-contain max-h-72"
+                            />
+                          ) : (
+                            <div
+                              className="w-full"
+                              dangerouslySetInnerHTML={{ __html: item.svgPreview || '' }}
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   {qa && qa.items.length > 0 && (
                     <div className="space-y-3 pt-2">
@@ -498,3 +664,5 @@ export function PrintExportModal({
     </>
   );
 }
+
+export default PrintExportModal;
