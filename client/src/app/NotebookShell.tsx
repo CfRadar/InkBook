@@ -27,6 +27,7 @@ import {
   useUpdateSettings,
 } from '../features/hierarchy/hierarchy-api';
 import { NotesPageView } from '../features/notes-page/NotesPageView';
+import { UnitStudyView } from '../features/notes-page/UnitStudyView';
 import { QAPanel } from '../features/qa-panel/QAPanel';
 import { PYQPageView } from '../features/pyq/PYQPageView';
 import { ShareModal } from '../features/sharing/ShareModal';
@@ -104,6 +105,11 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
+  const [unitStudyMode, setUnitStudyMode] = useState(false);
+
+  useEffect(() => {
+    setUnitStudyMode(false);
+  }, [topicId, unitId]);
 
   const handleToggleTheme = () => {
     const nextTheme = settings?.theme === 'night' ? 'day' : 'night';
@@ -305,6 +311,22 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
             )}
           </button>
 
+          {currentUnit && currentSubject && (
+            <button
+              type="button"
+              onClick={() => setUnitStudyMode((v) => !v)}
+              title="View entire unit on one continuous study page"
+              className={`shrink-0 inline-flex items-center gap-1 rounded-md border px-2 py-1 font-ui text-xs font-medium transition-colors ${
+                unitStudyMode
+                  ? 'border-ink-blue/50 bg-[#d6e6fa] text-ink-blue'
+                  : 'border-[var(--border-soft)] bg-white/70 text-neutral-700 hover:bg-white'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Study Unit</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={toggleStudyLock}
@@ -472,7 +494,20 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
 
         {/* Centre Notes / PYQ Area */}
         <main className="flex-1 min-w-0 h-full overflow-y-auto bg-paper relative">
-          {currentTopic ? (
+          {unitStudyMode && currentUnit && currentSubject ? (
+            <UnitStudyView
+              subjectId={currentSubject.id}
+              unitId={currentUnit.id}
+              unitName={currentUnit.name}
+              topics={(isSharedRoute
+                ? activeSharedGroup?.topics ?? []
+                : tree?.topics ?? []
+              ).filter((t) => t.unitId === currentUnit.id)}
+              isSharedRoute={isSharedRoute}
+              sharedOwnerId={ownerId ?? activeSharedGroup?.owner.id}
+              onExitStudy={() => setUnitStudyMode(false)}
+            />
+          ) : currentTopic ? (
             qaExpanded && currentTopic.type === 'NOTES' ? (
               <div className="h-full bg-[#f7f2e8]">
                 <QAPanel
@@ -506,66 +541,78 @@ export function NotebookShell({ isSharedRoute = false }: { isSharedRoute?: boole
                     Use the stacked index tabs on the left to add a Subject → Unit → Topic.
                   </p>
                 </div>
-                {!isSharedRoute && (unitId || subjectId) && (
-                  <button
-                    type="button"
-                    disabled={quickCreating}
-                    onClick={async () => {
-                      if (quickCreating) return;
-                      setQuickCreating(true);
-                      try {
-                        if (unitId && subjectId) {
-                          const existing = tree?.topics.find((t) => t.unitId === unitId);
-                          if (existing) {
-                            navigate(`/s/${subjectId}/u/${unitId}/t/${existing.id}`);
-                            return;
-                          }
-                          const created = await createTopic.mutateAsync({
-                            unitId,
-                            name: 'General Notes',
-                            type: 'NOTES',
-                          });
-                          updateSettings.mutate({ lastTopicId: created.topic.id });
-                          navigate(`/s/${subjectId}/u/${unitId}/t/${created.topic.id}`);
-                        } else if (subjectId) {
-                          const existingTopic = tree?.topics.find((t) => t.subjectId === subjectId);
-                          if (existingTopic) {
-                            navigate(
-                              `/s/${subjectId}/u/${existingTopic.unitId}/t/${existingTopic.id}`,
-                            );
-                            return;
-                          }
-                          let targetUnitId = tree?.units.find((u) => u.subjectId === subjectId)?.id;
-                          if (!targetUnitId) {
-                            const createdUnit = await createUnit.mutateAsync({
-                              subjectId,
-                              name: 'General',
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {currentUnit && (
+                    <button
+                      type="button"
+                      onClick={() => setUnitStudyMode(true)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-ink-blue/40 bg-[#d6e6fa] px-4 py-2 font-ui text-xs font-semibold text-ink-blue shadow-sm hover:opacity-90"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      Study Whole Unit
+                    </button>
+                  )}
+                  {!isSharedRoute && (unitId || subjectId) && (
+                    <button
+                      type="button"
+                      disabled={quickCreating}
+                      onClick={async () => {
+                        if (quickCreating) return;
+                        setQuickCreating(true);
+                        try {
+                          if (unitId && subjectId) {
+                            const existing = tree?.topics.find((t) => t.unitId === unitId);
+                            if (existing) {
+                              navigate(`/s/${subjectId}/u/${unitId}/t/${existing.id}`);
+                              return;
+                            }
+                            const created = await createTopic.mutateAsync({
+                              unitId,
+                              name: 'General Notes',
+                              type: 'NOTES',
                             });
-                            targetUnitId = createdUnit.unit.id;
+                            updateSettings.mutate({ lastTopicId: created.topic.id });
+                            navigate(`/s/${subjectId}/u/${unitId}/t/${created.topic.id}`);
+                          } else if (subjectId) {
+                            const existingTopic = tree?.topics.find((t) => t.subjectId === subjectId);
+                            if (existingTopic) {
+                              navigate(
+                                `/s/${subjectId}/u/${existingTopic.unitId}/t/${existingTopic.id}`,
+                              );
+                              return;
+                            }
+                            let targetUnitId = tree?.units.find((u) => u.subjectId === subjectId)?.id;
+                            if (!targetUnitId) {
+                              const createdUnit = await createUnit.mutateAsync({
+                                subjectId,
+                                name: 'General',
+                              });
+                              targetUnitId = createdUnit.unit.id;
+                            }
+                            const createdTopic = await createTopic.mutateAsync({
+                              unitId: targetUnitId,
+                              name: 'Notes',
+                              type: 'NOTES',
+                            });
+                            updateSettings.mutate({ lastTopicId: createdTopic.topic.id });
+                            navigate(
+                              `/s/${subjectId}/u/${targetUnitId}/t/${createdTopic.topic.id}`,
+                            );
                           }
-                          const createdTopic = await createTopic.mutateAsync({
-                            unitId: targetUnitId,
-                            name: 'Notes',
-                            type: 'NOTES',
-                          });
-                          updateSettings.mutate({ lastTopicId: createdTopic.topic.id });
-                          navigate(
-                            `/s/${subjectId}/u/${targetUnitId}/t/${createdTopic.topic.id}`,
-                          );
+                        } finally {
+                          setQuickCreating(false);
                         }
-                      } finally {
-                        setQuickCreating(false);
-                      }
-                    }}
-                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--cover-bg)] px-4 py-2 font-ui text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60"
-                  >
-                    {quickCreating
-                      ? 'Opening notes...'
-                      : unitId
-                        ? 'Write Notes in this Unit'
-                        : 'Write Notes in this Subject'}
-                  </button>
-                )}
+                      }}
+                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--cover-bg)] px-4 py-2 font-ui text-xs font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60"
+                    >
+                      {quickCreating
+                        ? 'Opening notes...'
+                        : unitId
+                          ? 'Write Notes in this Unit'
+                          : 'Write Notes in this Subject'}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}

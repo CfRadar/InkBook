@@ -33,49 +33,80 @@ export function useQAAutosave(topicId: string | undefined, isSharedRoute = false
   const timerRef = useRef<number | null>(null);
   const savingRef = useRef(false);
 
-  const fetchAndLoad = useCallback(async () => {
-    if (!topicId) return;
-    const prevState = useQAStore.getState();
-    if (
-      prevState.topicId &&
-      prevState.topicId !== topicId &&
-      prevState.doc &&
-      !prevState.readOnly &&
-      prevState.saveStatus === 'dirty'
-    ) {
-      setCachedQA(prevState.topicId, prevState.doc, prevState.version, prevState.readOnly);
-      void apiFetch<QAResponse>(`/topics/${prevState.topicId}/qa`, {
-        method: 'PUT',
-        keepalive: true,
-        body: JSON.stringify({
-          content: prevState.doc,
-          baseVersion: prevState.version,
-        }),
-      }).catch(() => {});
-    }
+  const fetchAndLoad = useCallback(
+    async (force = false) => {
+      if (!topicId) return;
+      const prevState = useQAStore.getState();
+      if (
+        prevState.topicId &&
+        prevState.topicId !== topicId &&
+        prevState.doc &&
+        !prevState.readOnly &&
+        prevState.saveStatus === 'dirty'
+      ) {
+        const prevTopicId = prevState.topicId;
+        setCachedQA(prevTopicId, prevState.doc, prevState.version, prevState.readOnly);
+        void apiFetch<QAResponse>(`/topics/${prevTopicId}/qa`, {
+          method: 'PUT',
+          keepalive: true,
+          body: JSON.stringify({
+            content: prevState.doc,
+            baseVersion: prevState.version,
+          }),
+        })
+          .then((saved) => {
+            setCachedQA(prevTopicId, saved.qa.content, saved.qa.version, saved.qa.readOnly);
+          })
+          .catch(() => {});
+      }
 
-    const hadCache = hydrateFromCache(topicId);
-    if (hadCache && isQACacheFresh(topicId)) {
-      return;
-    }
+      const hadCache = !force && hydrateFromCache(topicId);
+      if (hadCache && !isSharedRoute && isQACacheFresh(topicId)) {
+        return;
+      }
 
-    const cachedVersion = hadCache ? getCachedQA(topicId)?.version : undefined;
-    const endpoint = isSharedRoute ? `/shared/topics/${topicId}/qa` : `/topics/${topicId}/qa`;
-    const res = await apiFetch<QAResponse>(endpoint);
-    const current = useQAStore.getState();
-    if (hadCache && cachedVersion === res.qa.version && current.topicId === topicId) {
-      setCachedQA(topicId, res.qa.content, res.qa.version, res.qa.readOnly);
-      return;
-    }
-    if (current.topicId === topicId && current.saveStatus === 'dirty') {
-      return;
-    }
-    loadQA(topicId, res.qa.content, res.qa.version, res.qa.readOnly);
-  }, [topicId, isSharedRoute, hydrateFromCache, loadQA]);
+      const cachedVersion = hadCache ? getCachedQA(topicId)?.version : undefined;
+      const endpoint = isSharedRoute ? `/shared/topics/${topicId}/qa` : `/topics/${topicId}/qa`;
+      const res = await apiFetch<QAResponse>(endpoint);
+      const current = useQAStore.getState();
+      if (!force && hadCache && cachedVersion === res.qa.version && current.topicId === topicId) {
+        setCachedQA(topicId, res.qa.content, res.qa.version, res.qa.readOnly);
+        return;
+      }
+      if (!force && current.topicId === topicId && current.saveStatus === 'dirty') {
+        return;
+      }
+      loadQA(topicId, res.qa.content, res.qa.version, res.qa.readOnly);
+    },
+    [topicId, isSharedRoute, hydrateFromCache, loadQA],
+  );
 
   useEffect(() => {
-    void fetchAndLoad();
+    void fetchAndLoad(false);
   }, [fetchAndLoad]);
+
+  // Live sync for shared read-only Q&A viewers
+  useEffect(() => {
+    if (!isSharedRoute || !topicId) return;
+    const poll = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const state = useQAStore.getState();
+      if (state.topicId !== topicId) return;
+      try {
+        const res = await apiFetch<
+          QAResponse | { unchanged: true; version: number }
+        >(`/shared/topics/${topicId}/qa?sinceVersion=${state.version}`);
+        if ('unchanged' in res && res.unchanged) return;
+        if ('qa' in res && res.qa.version !== useQAStore.getState().version) {
+          loadQA(topicId, res.qa.content, res.qa.version, res.qa.readOnly);
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    };
+    const id = window.setInterval(() => void poll(), 2500);
+    return () => window.clearInterval(id);
+  }, [isSharedRoute, topicId, loadQA]);
 
   const flushSave = useCallback(
     async (keepalive = false) => {
@@ -153,5 +184,5 @@ export function useQAAutosave(topicId: string | undefined, isSharedRoute = false
     markSaved(res.qa.version);
   }, [markSaved]);
 
-  return { reloadFromServer: fetchAndLoad, forceOverwrite };
+  return { reloadFromServer: () => fetchAndLoad(true), forceOverwrite };
 }

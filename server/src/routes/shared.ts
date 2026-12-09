@@ -139,6 +139,13 @@ sharedRouter.get('/topics/:id/page', async (req: AuthRequest, res, next) => {
 
     const found = await findPageAcrossPool(topicId);
     const page = found?.doc;
+    const currentVersion = page?.version ?? 1;
+    const sinceVersion = Number(req.query.sinceVersion);
+    if (Number.isFinite(sinceVersion) && sinceVersion === currentVersion) {
+      res.json({ unchanged: true, version: currentVersion });
+      return;
+    }
+
     res.json({
       page: {
         topicId: topicId.toString(),
@@ -149,7 +156,7 @@ sharedRouter.get('/topics/:id/page', async (req: AuthRequest, res, next) => {
           ink: 'black',
           paper: 'plain',
         },
-        version: page?.version ?? 1,
+        version: currentVersion,
         readOnly: true,
       },
     });
@@ -166,6 +173,13 @@ sharedRouter.get('/topics/:id/qa', async (req: AuthRequest, res, next) => {
 
     const found = await findQAAcrossPool(topicId);
     const qa = found?.doc;
+    const currentVersion = qa?.version ?? 1;
+    const sinceVersion = Number(req.query.sinceVersion);
+    if (Number.isFinite(sinceVersion) && sinceVersion === currentVersion) {
+      res.json({ unchanged: true, version: currentVersion });
+      return;
+    }
+
     res.json({
       qa: {
         topicId: topicId.toString(),

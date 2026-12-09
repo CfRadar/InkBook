@@ -292,7 +292,7 @@ export const useQAStore = create<QAState>()(
     markSaved: (newVersion) =>
       set((state) => {
         state.version = newVersion;
-        if (state.saveStatus === 'saving') {
+        if (state.saveStatus === 'saving' || state.saveStatus === 'conflict') {
           state.saveStatus = 'saved';
         }
         if (state.topicId && state.doc) {

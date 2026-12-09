@@ -38,59 +38,104 @@ export function usePageAutosave(topicId: string | undefined, isSharedRoute = fal
   const timerRef = useRef<number | null>(null);
   const savingRef = useRef(false);
 
-  const fetchAndLoad = useCallback(async () => {
-    if (!topicId) return;
-    const prevState = usePageStore.getState();
-    if (
-      prevState.topicId &&
-      prevState.topicId !== topicId &&
-      prevState.doc &&
-      !prevState.readOnly &&
-      prevState.saveStatus === 'dirty'
-    ) {
-      setCachedPage(
-        prevState.topicId,
-        prevState.doc,
-        prevState.version,
-        prevState.readOnly,
-        prevState.activeBlockId,
-      );
-      void apiFetch<PageResponse>(`/topics/${prevState.topicId}/page`, {
-        method: 'PUT',
-        keepalive: true,
-        body: JSON.stringify({
-          content: prevState.doc,
-          baseVersion: prevState.version,
-        }),
-      }).catch(() => {});
-    }
+  const fetchAndLoad = useCallback(
+    async (force = false) => {
+      if (!topicId) return;
+      const prevState = usePageStore.getState();
+      if (
+        prevState.topicId &&
+        prevState.topicId !== topicId &&
+        prevState.doc &&
+        !prevState.readOnly &&
+        prevState.saveStatus === 'dirty'
+      ) {
+        const prevTopicId = prevState.topicId;
+        const prevActiveBlockId = prevState.activeBlockId;
+        setCachedPage(
+          prevTopicId,
+          prevState.doc,
+          prevState.version,
+          prevState.readOnly,
+          prevActiveBlockId,
+        );
+        void apiFetch<PageResponse>(`/topics/${prevTopicId}/page`, {
+          method: 'PUT',
+          keepalive: true,
+          body: JSON.stringify({
+            content: prevState.doc,
+            baseVersion: prevState.version,
+          }),
+        })
+          .then((saved) => {
+            setCachedPage(
+              prevTopicId,
+              saved.page.content,
+              saved.page.version,
+              saved.page.readOnly,
+              prevActiveBlockId,
+            );
+          })
+          .catch(() => {});
+      }
 
-    const hadCache = hydrateFromCache(topicId);
-    if (hadCache && isPageCacheFresh(topicId)) {
-      return;
-    }
+      const hadCache = !force && hydrateFromCache(topicId);
+      if (hadCache && !isSharedRoute && isPageCacheFresh(topicId)) {
+        return;
+      }
 
-    const cachedVersion = hadCache ? getCachedPage(topicId)?.version : undefined;
-    const endpoint = isSharedRoute ? `/shared/topics/${topicId}/page` : `/topics/${topicId}/page`;
-    const res = await apiFetch<PageResponse>(endpoint);
-    const current = usePageStore.getState();
-    if (
-      hadCache &&
-      cachedVersion === res.page.version &&
-      current.topicId === topicId
-    ) {
-      setCachedPage(topicId, res.page.content, res.page.version, res.page.readOnly, current.activeBlockId);
-      return;
-    }
-    if (current.topicId === topicId && current.saveStatus === 'dirty') {
-      return;
-    }
-    loadPage(topicId, res.page.content, res.page.version, res.page.readOnly);
-  }, [topicId, isSharedRoute, hydrateFromCache, loadPage]);
+      const cachedVersion = hadCache ? getCachedPage(topicId)?.version : undefined;
+      const endpoint = isSharedRoute ? `/shared/topics/${topicId}/page` : `/topics/${topicId}/page`;
+      const res = await apiFetch<PageResponse>(endpoint);
+      const current = usePageStore.getState();
+      if (
+        !force &&
+        hadCache &&
+        cachedVersion === res.page.version &&
+        current.topicId === topicId
+      ) {
+        setCachedPage(
+          topicId,
+          res.page.content,
+          res.page.version,
+          res.page.readOnly,
+          current.activeBlockId,
+        );
+        return;
+      }
+      if (!force && current.topicId === topicId && current.saveStatus === 'dirty') {
+        return;
+      }
+      loadPage(topicId, res.page.content, res.page.version, res.page.readOnly);
+    },
+    [topicId, isSharedRoute, hydrateFromCache, loadPage],
+  );
 
   useEffect(() => {
-    void fetchAndLoad();
+    void fetchAndLoad(false);
   }, [fetchAndLoad]);
+
+  // Live sync for shared read-only viewers (polls lightweight sinceVersion every 2.5s)
+  useEffect(() => {
+    if (!isSharedRoute || !topicId) return;
+    const poll = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const state = usePageStore.getState();
+      if (state.topicId !== topicId) return;
+      try {
+        const res = await apiFetch<
+          PageResponse | { unchanged: true; version: number }
+        >(`/shared/topics/${topicId}/page?sinceVersion=${state.version}`);
+        if ('unchanged' in res && res.unchanged) return;
+        if ('page' in res && res.page.version !== usePageStore.getState().version) {
+          loadPage(topicId, res.page.content, res.page.version, res.page.readOnly);
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    };
+    const id = window.setInterval(() => void poll(), 2500);
+    return () => window.clearInterval(id);
+  }, [isSharedRoute, topicId, loadPage]);
 
   const flushSave = useCallback(
     async (keepalive = false) => {
@@ -178,7 +223,7 @@ export function usePageAutosave(topicId: string | undefined, isSharedRoute = fal
   }, [topicId, doc, readOnly, setSaveStatus, markSaved]);
 
   return {
-    reloadFromServer: fetchAndLoad,
+    reloadFromServer: () => fetchAndLoad(true),
     forceOverwrite,
     flushSave,
   };
