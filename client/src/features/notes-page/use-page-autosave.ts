@@ -3,7 +3,6 @@ import { ApiError, apiFetch } from '../../lib/api';
 import type { PageResponse } from '../../types';
 import {
   getCachedPage,
-  isPageCacheFresh,
   setCachedPage,
   usePageStore,
 } from './page-store';
@@ -79,29 +78,19 @@ export function usePageAutosave(topicId: string | undefined, isSharedRoute = fal
       }
 
       const hadCache = !force && hydrateFromCache(topicId);
-      if (hadCache && !isSharedRoute && isPageCacheFresh(topicId)) {
-        return;
-      }
-
       const cachedVersion = hadCache ? getCachedPage(topicId)?.version : undefined;
-      const endpoint = isSharedRoute ? `/shared/topics/${topicId}/page` : `/topics/${topicId}/page`;
-      const res = await apiFetch<PageResponse>(endpoint);
-      const current = usePageStore.getState();
-      if (
-        !force &&
-        hadCache &&
-        cachedVersion === res.page.version &&
-        current.topicId === topicId
-      ) {
-        setCachedPage(
-          topicId,
-          res.page.content,
-          res.page.version,
-          res.page.readOnly,
-          current.activeBlockId,
-        );
+      const baseEndpoint = isSharedRoute
+        ? `/shared/topics/${topicId}/page`
+        : `/topics/${topicId}/page`;
+      const endpoint =
+        !force && cachedVersion !== undefined
+          ? `${baseEndpoint}?sinceVersion=${cachedVersion}`
+          : baseEndpoint;
+      const res = await apiFetch<PageResponse | { unchanged: true; version: number }>(endpoint);
+      if ('unchanged' in res) {
         return;
       }
+      const current = usePageStore.getState();
       if (!force && current.topicId === topicId && current.saveStatus === 'dirty') {
         return;
       }

@@ -54,6 +54,12 @@ pagesRouter.get('/:id/page', async (req: AuthRequest, res, next) => {
           { new: true, upsert: true },
         ).lean();
 
+    const sinceVersion = Number(req.query.sinceVersion);
+    if (Number.isFinite(sinceVersion) && sinceVersion === page.version) {
+      res.json({ unchanged: true, version: page.version });
+      return;
+    }
+
     res.json({
       page: {
         topicId: page.topicId.toString(),

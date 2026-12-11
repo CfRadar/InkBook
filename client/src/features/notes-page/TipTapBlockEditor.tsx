@@ -164,6 +164,8 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
   onEditorReady,
 }: TipTapBlockEditorProps) {
   const debounceRef = useRef<number | null>(null);
+  const hasPendingLocalChangeRef = useRef(false);
+  const lastEmittedJsonRef = useRef<string | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const activeInkRef = useRef(activeInk);
@@ -424,9 +426,14 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
     onUpdate: ({ editor: ed }) => {
       detectYouTubeAtCursor(ed);
       detectSlashAtCursor(ed);
+      hasPendingLocalChangeRef.current = true;
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
       debounceRef.current = window.setTimeout(() => {
-        onChangeRef.current(ed.getJSON() as Record<string, unknown>);
+        debounceRef.current = null;
+        hasPendingLocalChangeRef.current = false;
+        const json = ed.getJSON() as Record<string, unknown>;
+        lastEmittedJsonRef.current = JSON.stringify(json);
+        onChangeRef.current(json);
       }, 200);
     },
     onBlur: ({ editor: ed }) => {
@@ -436,7 +443,12 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
         window.clearTimeout(debounceRef.current);
         debounceRef.current = null;
       }
-      onChangeRef.current(ed.getJSON() as Record<string, unknown>);
+      if (hasPendingLocalChangeRef.current) {
+        hasPendingLocalChangeRef.current = false;
+        const json = ed.getJSON() as Record<string, unknown>;
+        lastEmittedJsonRef.current = JSON.stringify(json);
+        onChangeRef.current(json);
+      }
     },
   });
 
@@ -460,6 +472,19 @@ export const TipTapBlockEditor = memo(function TipTapBlockEditor({
       editor.setEditable(editable);
     }
   }, [editable, editor]);
+
+  // Sync external content changes (server reload, live sync, undo/redo) into ProseMirror
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    if (hasPendingLocalChangeRef.current) return;
+    const incomingStr = JSON.stringify(content);
+    if (incomingStr === lastEmittedJsonRef.current) return;
+    const currentStr = JSON.stringify(editor.getJSON());
+    if (incomingStr !== currentStr) {
+      lastEmittedJsonRef.current = incomingStr;
+      editor.commands.setContent(content, { emitUpdate: false });
+    }
+  }, [content, editor]);
 
   // Cleanup pending debounce
   useEffect(() => {

@@ -46,6 +46,12 @@ qaRouter.get('/:id/qa', async (req: AuthRequest, res, next) => {
           { new: true, upsert: true },
         ).lean();
 
+    const sinceVersion = Number(req.query.sinceVersion);
+    if (Number.isFinite(sinceVersion) && sinceVersion === qa.version) {
+      res.json({ unchanged: true, version: qa.version });
+      return;
+    }
+
     res.json({
       qa: {
         topicId: qa.topicId.toString(),

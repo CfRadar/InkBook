@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { ApiError, apiFetch } from '../../lib/api';
 import type { QAResponse } from '../../types';
-import { getCachedQA, isQACacheFresh, setCachedQA, useQAStore } from './qa-store';
+import { getCachedQA, setCachedQA, useQAStore } from './qa-store';
 
 const inflightQAPrefetch = new Set<string>();
 
@@ -61,18 +61,19 @@ export function useQAAutosave(topicId: string | undefined, isSharedRoute = false
       }
 
       const hadCache = !force && hydrateFromCache(topicId);
-      if (hadCache && !isSharedRoute && isQACacheFresh(topicId)) {
-        return;
-      }
-
       const cachedVersion = hadCache ? getCachedQA(topicId)?.version : undefined;
-      const endpoint = isSharedRoute ? `/shared/topics/${topicId}/qa` : `/topics/${topicId}/qa`;
-      const res = await apiFetch<QAResponse>(endpoint);
-      const current = useQAStore.getState();
-      if (!force && hadCache && cachedVersion === res.qa.version && current.topicId === topicId) {
-        setCachedQA(topicId, res.qa.content, res.qa.version, res.qa.readOnly);
+      const baseEndpoint = isSharedRoute
+        ? `/shared/topics/${topicId}/qa`
+        : `/topics/${topicId}/qa`;
+      const endpoint =
+        !force && cachedVersion !== undefined
+          ? `${baseEndpoint}?sinceVersion=${cachedVersion}`
+          : baseEndpoint;
+      const res = await apiFetch<QAResponse | { unchanged: true; version: number }>(endpoint);
+      if ('unchanged' in res) {
         return;
       }
+      const current = useQAStore.getState();
       if (!force && current.topicId === topicId && current.saveStatus === 'dirty') {
         return;
       }
